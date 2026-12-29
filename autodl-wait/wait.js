@@ -39,7 +39,8 @@
     getComputedStyle(el).pointerEvents !== "none";
   const dialogs = () => all(document, '.el-dialog,.el-message-box,.el-popconfirm,[role=dialog],[role=alertdialog]')
     .filter(el => !el.parentElement.closest('.el-dialog,.el-message-box,[role=dialog],[role=alertdialog]'));
-  const alerts = () => all(document, '.el-message,.el-notification,[role=alert]');
+  const alerts = () => all(document, '.el-message,.el-notification,[role=alert]').filter(a =>
+    !a.closest(".el-alert") || /登录|验证|限流|频繁|余额不足|欠费|调价|价格变动|操作受限|错误|失败/.test(label(a)));
   const shortage = /(?:GPU|显卡|算力|库存|资源).{0,12}(?:不足|已满|已被占用|已租完|售罄)|(?:暂无|没有|无)空闲(?:的)?(?:GPU|显卡)|空闲(?:GPU|显卡)[:：]?0(?!\d)/i;
   const warning = /频繁|限流|验证|余额|欠费|调价|变价|价格变动|涨价|异常|风控|登录|重试次数/;
   const buttons = 'button,a,[role=button],.el-button,.el-link,.el-dropdown-link';
@@ -229,8 +230,12 @@
   ui.blockId.onclick = e => { if (e.isTrusted) editRule(ui.badId.value.trim()); };
   ui.multi.ontoggle = ui.gpu.oninput = ui.cuda.oninput = ui.compare.onchange = change;
 
+  const journal = createJournal(ui,send);
+  const log = journal.write;
+  const monitor = createSourceMonitor({ui,send,findRow,all,label,enabled,buttons,dialogs,alerts,shortage,warning,
+    activeState,startLabel,splitTokens,onList,pageKey,getJob:()=>job,banned,sourceInfo:id=>market.sourceInfo(id),stop,log});
   const market = createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, findRow, instanceId,
-    machineName, specs, stopped, getRules:()=>rules, pageKey, onList, getJob:()=>job, stop, retry});
+    machineName, specs, stopped, getRules:()=>rules, pageKey, onList, getJob:()=>job, stop, retry,log,watch:monitor.watch,recover});
   const loadDraft = setupPlanImport({ui,send,market,onList,selected,change,
     available:()=>ready && !job && !claiming, clearPicks:()=>{picks.clear(); poolKey="";}});
   const supported = () => onList() || market.here();
@@ -244,7 +249,7 @@
   ui.charge.onchange = change;
 
   function updateOptions() {
-    if (job || claiming || !ready) return;
+    if (job || claiming || !ready || monitor.observing()) return;
     const list = rows();
     const ids = list.map(instanceId);
     const choices = list.flatMap((row, i) => {
@@ -297,7 +302,10 @@
 
   function stop(reason, status = "已停止") {
     clearTimeout(timer);
-    if (job) send({type:"finish", key:job.key}).catch(() => {});
+    if (job) {
+      journal.finish(status,reason);
+      send({type:"finish", key:job.key}).catch(() => {});
+    }
     next = 0;
     result = true;
     if (job) {
@@ -318,7 +326,11 @@
     detail.textContent = reason;
     document.title = "【" + status + "】" + reason;
     updateOptions();
-    if (!ui.market.hidden) ui.detail.scrollIntoView({block:"center"});
+    if (!ui.outcome.hidden) {
+      ui.outcome.textContent=status+" · "+reason;
+      ui.outcome.closest("main").scrollTop=0;
+    }
+    else if (!ui.market.hidden) ui.detail.scrollIntoView({block:"center"});
   }
 
   function tick() {
@@ -346,9 +358,26 @@
     }, Math.min(delay, Math.max(0, job.end - Date.now())));
   }
 
-  function retry(shortageBox = null) {
-    if (job.market && onList()) job.shortageSeen = true;
-    const interval = job.interval || 45000;
+  const networkNotice = a => /网络错误|网络超时|请求超时|加载失败|网络连接失败/.test(label(a)) && !warning.test(label(a));
+  function recover(why) {
+    if (!job || !valid()) return;
+    if (job.powerPending || job.orderPending || dialogs().length || alerts().some(a=>!networkNotice(a)))
+      return stop("请先核对平台提示和计费，已暂停自动操作。");
+    job.transfer=false;
+    job.errors=(job.errors || 0)+1;
+    log("暂时无法检查 · "+why);
+    retry(null,true);
+    detail.textContent=why+"。暂未提交，将自动重试。";
+  }
+
+  function retry(shortageBox = null, recovering=false) {
+    if (!recovering) {
+      if (job.market && onList()) job.shortageSeen = true;
+      job.errors=0;
+    }
+    job.sleeping=true;
+    const interval = Math.min(180000,(job.interval || 45000)*Math.pow(2,Math.min(3,Math.max(0,(job.errors||0)-1))));
+    log((recovering ? "加载重试" : "本轮暂无可用卡")+" · "+interval/1000+" 秒后刷新");
     next = Date.now() + interval;
     detail.textContent = shortageBox ? "缺卡提示会在刷新时关闭，无需点击弹窗。" : "GPU 暂不可用，保留此标签页即可。";
     tick();
@@ -356,9 +385,10 @@
       const current = job;
       const boxes = dialogs();
       if (boxes.some(el => el !== shortageBox || !shortage.test(label(el)) || warning.test(label(el))) ||
-          alerts().some(el => !shortage.test(label(el)) || warning.test(label(el)))) {
+          alerts().some(el => !(recovering && networkNotice(el)) && (!shortage.test(label(el)) || warning.test(label(el))))) {
         return stop("页面有提示，已停止。请手动检查。");
       }
+      if (!navigator.onLine) return recover("网络已断开，等待恢复");
       try {
         if (await send({type:"save", key:current.key, task:{...current, round:current.round + 1}})) {
           if (job === current && valid()) return location.reload();
@@ -461,8 +491,10 @@
     const row = findRow(job.id);
     if (!row || all(document, ".instance-table .el-loading-mask").length) {
       if (Date.now() < until) return later(() => check(until), 500);
+      if (job.market && !banned(job.ids[0]) && (!rows().length || all(document, ".instance-table .el-loading-mask").length)) return recover("来源列表加载超时");
       return stop("没有可用的匹配行，请检查分页、筛选和黑名单。");
     }
+    if (job.market && !dialogs().length && alerts().length && alerts().every(networkNotice)) return recover("网络加载失败");
     if (dialogs().length || alerts().length) return stop("请先处理页面提示，再开始。");
     if (warning.test(label(row.cells[1]))) return stop("请核对页面提示，已停止。");
     const state = label(row.cells[1]);
@@ -470,7 +502,17 @@
     if (!stopped(state)) {
       return stop("实例状态不符合开机条件，已停止。请核对控制台。");
     }
-    if (job.market && (job.market.dry || !job.market.grace ||
+    if (job.market?.both) {
+      const original=monitor.source(job.market.src);
+      if (original.state==="changed" || original.state==="warning") return stop("原机信息变化或存在平台提示，请核对。");
+      if (original.state==="ready" && (!job.shortageSeen || /GPU空闲\/总量[:：]?[1-9]/i.test(label(row)))) {
+        log("原机开机按钮可用，同轮优先原机");
+        if (job.market.dry) return stop("预演发现原机可尝试开机，未点击。","预演通过");
+      } else {
+        log("原机暂不可用，转入同时检查");
+        return market.run(job);
+      }
+    } else if (job.market && (job.market.dry || !job.market.grace ||
         (job.shortageSeen && Date.now() >= job.switchAt))) return market.run(job);
     const actions = all(row.cells[row.cells.length - 1], buttons).filter(el => startLabel.test(label(el)));
     if (actions.length > 1) return stop("开机按钮不唯一，请手动核对。");
@@ -480,6 +522,7 @@
       return retry();
     }
     if (!actions.length) return stop("未识别开机按钮，请手动检查页面。");
+    log("尝试原机开机，等待平台响应");
     detail.textContent = "已点击开机，正在核对结果。";
     actions[0].click();
     later(() => observe(Date.now() + 12000), 350);
@@ -492,6 +535,8 @@
       task.transfer = false;
     }
     job = task;
+    job.sleeping=false;
+    journal.start(task);
     if (task.market) market.restore(task.market);
     ui.foldPanel(false);
     ui.setup.hidden = true;
@@ -513,6 +558,7 @@
   }
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (["source","owned","detach"].includes(message.type)) return respond(monitor.handle(message));
     if (message.type === "busy") respond(job?.key ?? null);
     if (message.type === "show") {
       if (supported()) ui.foldPanel(false);
@@ -521,7 +567,7 @@
   });
 
   toggle.onclick = async event => {
-    if (!event.isTrusted || !ready || claiming) return;
+    if (!event.isTrusted || !ready || claiming || monitor.observing()) return;
     if (job) return stop("已停止等待。已提交的开机请求请到控制台核对。");
     if (!supported()) return;
     if (ui.mode.value === "rent" && onList()) {
@@ -555,7 +601,8 @@
     claiming = true;
     toggle.disabled = true;
     try {
-      const ok = await send({type:"claim", key:task.key, end:task.end});
+      const source = spec?.both ? {src:spec.src,url:spec.sourceUrl,dry:spec.dry} : null;
+      const ok = await send({type:"claim", key:task.key, end:task.end,source});
       claiming = false;
       if (!ok) return stop("已有等卡任务。点击浏览器工具栏的 Hello GPU 图标返回该页面。");
       ui.code.value = "";
@@ -586,10 +633,12 @@
   });
   refreshReceipt();
   Promise.all([send({type:"rules"}), send({type:"cudaNotes"}), send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
-    url:pageKey()})]).then(([saved, cudaNotes, task]) => {
+    url:pageKey()}),send({type:"history"})]).then(([saved, cudaNotes, task, history]) => {
     notes = cudaNotes;
     rules = saved;
     ready = true;
+    if (task?.observer) return monitor.attach(task);
+    journal.restore(history,!!task);
     if (task && supported()) begin(task);
     else { syncPage(); loadDraft().catch(()=>stop("请重新粘贴选卡配置。")); }
   }).catch(() => stop("扩展连接失败，请刷新页面。"));

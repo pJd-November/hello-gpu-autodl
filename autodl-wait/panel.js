@@ -29,6 +29,14 @@ function createGpuPanel() {
       .line label { margin:0 }
       p { margin:0; overflow-wrap:anywhere }
       #detail { color:#485a78; font-size:13px }
+      #outcome { background:#fff2de; color:#803909; padding:10px; margin-bottom:8px; font-size:13px; border-radius:10px }
+      #history { margin:0 0 10px; padding:9px; background:#f1f5ff; border-radius:10px }
+      #history summary { margin:0 }
+      #events { white-space:pre-wrap; overflow-wrap:anywhere; max-height:124px; overflow:auto; color:#213b6e;
+        font:12px/1.65 "Microsoft YaHei UI",sans-serif; margin:6px 0; font-variant-numeric:tabular-nums }
+      #diagnose { padding:4px 8px; color:#1949ba; background:#dfeaff }
+      #report { width:100%; resize:vertical; font:12px/1.5 monospace }
+      #raceNote { font-size:12px }
       #progress { margin-bottom:12px; padding:12px; background:#eef4ff; border-radius:10px }
       #clock { font-size:23px; font-weight:650; font-variant-numeric:tabular-nums }
       #id { font:13px/1.5 monospace; overflow-wrap:anywhere }
@@ -75,6 +83,13 @@ function createGpuPanel() {
         <button id="fold" aria-label="收起助手" aria-expanded="true">−</button>
       </header>
       <main>
+        <p id="outcome" role="status" hidden></p>
+        <details id="history" hidden>
+          <summary>运行日志</summary>
+          <div id="events" role="log"></div>
+          <button id="diagnose">复制诊断信息</button> <small id="copied"></small>
+          <textarea id="report" hidden readonly rows="4" aria-label="诊断信息"></textarea>
+        </details>
         <div id="setup">
           <div id="receipt" hidden><p id="receiptText"></p><button id="review">已核对实例列表，解除下单锁</button></div>
           <select id="mode" aria-label="任务类型">
@@ -117,7 +132,8 @@ function createGpuPanel() {
           <div id="market" hidden>
             <div id="fallback">
               <label for="grace">何时克隆</label>
-              <select id="grace"><option value="0">直接找新主机</option><option value="5">先尝试开原机 5 分钟</option><option value="15">先尝试开原机 15 分钟</option><option value="30">先尝试开原机 30 分钟</option></select>
+              <select id="grace"><option value="0">直接找新主机</option><option value="both">原机和新主机同时等卡</option><option value="5">先尝试开原机 5 分钟</option><option value="15">先尝试开原机 15 分钟</option><option value="30">先尝试开原机 30 分钟</option></select>
+              <p id="raceNote" hidden>同轮优先原机，按原机报价。以下筛选和限价针对新机。助手会打开辅助标签页。</p>
             </div>
             <div id="newImage">
               <p>在网页选地区、型号、卡数和基础镜像，再点下方按钮。也可直接填写。</p>

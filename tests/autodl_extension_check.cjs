@@ -13,6 +13,10 @@ const url = "https://www.autodl.com/console/instance/list";
   try {
     const page = ctx.pages()[0];
     page.setDefaultTimeout(5000);
+    if (process.argv.includes("--both")) {
+      await require("./live_extension_race.cjs")(ctx,page,url);
+      return;
+    }
     let count = 0;
     ctx.on("requestfailed", r => {if (r.url().includes("127.0.0.1")) console.log(r.failure());});
     await ctx.route("**/*", route => {

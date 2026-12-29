@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 
-module.exports = async ({ctx,p,open,shot,id,row,toggle,out,url,local}) => {
+module.exports = async ({ctx,p,open,shot,id,row,toggle,out,url,local,api,newTab,pages,html,store}) => {
   p.setDefaultTimeout(9500);
   await p.setViewportSize({width:1280,height:1400});
   const ui = key => p.locator("#"+key);
@@ -53,6 +53,100 @@ module.exports = async ({ctx,p,open,shot,id,row,toggle,out,url,local}) => {
     await shot(name);
   };
   const submit = async () => { await ui("charge").check(); await toggle.click(); };
+  if (process.argv.includes("--both")) {
+    let state="empty", starts=0, sequence=5, helper;
+    api.tabs.create=async ({url:dest,active})=>{
+      assert.equal(dest,url); assert.equal(active,false);
+      const tab=++sequence;
+      helper=await newTab(tab);
+      await helper.exposeFunction("started",()=>{starts++;});
+      await helper.route(url,r=>{
+        const empty=state==="empty";
+        const action='started();'+(state==="ambiguous" ?
+          'document.body.insertAdjacentHTML("beforeend", \'<div role="dialog">开机报价待核对</div>\')' :
+          state==="sold" ? 'document.body.insertAdjacentHTML("beforeend", \'<div role="alert">空闲GPU不足</div>\')':
+          'document.querySelector("tr").cells[1].innerText="开机中"');
+        const body=html(row("北京A区 / 360机<br>"+id,empty?"已关机 空闲GPU不足":"已关机", empty?"disabled":"")
+          .replace("RTX 3090","RTX 3090 × 1卡"),action);
+        return r.fulfill({contentType:"text/html",body});
+      });
+      await helper.goto(dest);
+      await p.bringToFront();
+      return {id:tab};
+    };
+    api.tabs.remove=async tab=>pages.get(tab).close();
+    api.tabs.update=async tab=>({id:tab});
+    const startBoth=async()=>{
+      await source("已关机 空闲GPU不足");
+      await ui("grace").selectOption("both");
+    };
+    const reset=async()=>{
+      await ui("review").click();
+      await ui("receipt").waitFor({state:"hidden"});
+    };
+    await startBoth();
+    await tutorial("both");
+    // A static informational banner must not stop the task.
+    await p.evaluate(()=>document.body.insertAdjacentHTML("beforeend",'<div class="el-alert" role="alert">克隆实例仅能在同一地区</div>'));
+    await submit(); await expect("已点击一次");
+    assert.equal(orders,1); assert.equal(starts,0);
+    await reset();
+    state="ready";
+    await startBoth(); await submit(); await expect("原机已启动");
+    assert.equal(starts,1); assert.equal(orders,1);
+    assert.match(await ui("events").innerText(),/双盘|克隆入口/);
+    assert.match(await ui("outcome").innerText(),/原机已启动/);
+    await reset();
+    state="ambiguous";
+    await startBoth(); await submit(); await expect("原机开机结果待核对");
+    assert.equal(starts,2); assert.equal(orders,1);
+    await reset();
+    state="sold";
+    await startBoth(); await submit(); await expect("已点击一次");
+    assert.equal(starts,3); assert.equal(orders,2);
+    await reset();
+    state="ready";
+    await startBoth(); await toggle.click(); await expect("预演未点击");
+    assert.equal(starts,3); assert.equal(orders,2);
+    // Both sides out of stock, then the original recovers on the next round.
+    state="empty";
+    await startBoth();
+    await ui("memory").fill("80");
+    await submit();
+    await ui("clock").filter({hasText:"秒后刷新"}).waitFor();
+    assert.equal(starts,3); assert.equal(orders,2);
+    state="ready";
+    await Promise.all([p.waitForEvent("load"),shot("logs")]);
+    await expect("原机已启动");
+    assert.match(await ui("events").innerText(),/第 2 轮/);
+    assert.equal(starts,4); assert.equal(orders,2);
+    await reset();
+    // A missing menu used to terminate the task in about eight seconds.
+    await source();
+    await p.evaluate(()=>document.querySelector("ul").removeChild(document.querySelector("li:last-child")));
+    await toggle.click();
+    await ui("clock").filter({hasText:"秒后刷新"}).waitFor({timeout:13000});
+    assert.match(await ui("events").innerText(),/加载重试/);
+    await toggle.click();
+    await ui("outcome").filter({hasText:"已停止"}).waitFor();
+    await p.evaluate(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async t=>window.diagnostic=t}}));
+    await ui("diagnose").click();
+    const report=await p.evaluate(()=>window.diagnostic);
+    assert.match(report,/加载重试/);
+    assert(!report.includes(id) && !report.includes("https:") && !report.includes("360机"));
+    await p.reload(); await ui("events").filter({hasText:"加载重试"}).waitFor({state:"attached"});
+    assert.equal(starts,4); assert.equal(orders,2);
+    // The next round can recover without a second user click.
+    await source();
+    await p.evaluate(()=>document.body.insertAdjacentHTML("beforeend",'<div role="alert">网络连接失败</div>'));
+    await toggle.click();
+    await expect("自动重试");
+    await p.waitForEvent("load");
+    await ui("events").filter({hasText:"第 2 轮"}).waitFor();
+    await toggle.click();
+    assert.equal(starts,4); assert.equal(orders,2);
+    return;
+  }
   // Advance only the simulated source tab past its grace period on the next retry.
   await p.addInitScript(()=>document.addEventListener("DOMContentLoaded",()=>{
     if (!sessionStorage.getItem("nextCheck")) return;

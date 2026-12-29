@@ -127,8 +127,8 @@ async function run() {
       console.log("PASS",channel,"AI import, safe controls, wait filters, clone and rental handoff");
       return;
     }
-    if (process.argv.includes("--market")) {
-      await require("./market_cases.cjs")({ctx,p,open,shot,id,row,toggle,out,url,local});
+    if (process.argv.includes("--market") || process.argv.includes("--both")) {
+      await require("./market_cases.cjs")({ctx,p,open,shot,id,row,toggle,out,url,local,api,newTab,pages,html,store});
       console.log("PASS",channel,b.version(),"offline clone + rental, quote and submission guards");
       return;
     }
