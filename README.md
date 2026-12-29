@@ -10,7 +10,7 @@
 |---|---|
 | ![单实例选择](docs/choose.png) | ![多实例选择和黑名单](docs/pool.png) |
 
-截图使用模拟实例。只在普通容器实例列表操作，不新租、不克隆、不释放实例。云端须已有项目、数据和训练环境，需能使用 SSH、SFTP、Bash、Python 3.8+ 和 nvidia-smi。
+截图使用模拟实例。云端须已有项目、数据和训练环境，需能使用 SSH、SFTP、Bash、Python 3.8+ 和 nvidia-smi。
 
 ## 先选一种用法
 
