@@ -231,6 +231,8 @@
 
   const market = createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, findRow, instanceId,
     machineName, specs, stopped, getRules:()=>rules, pageKey, onList, getJob:()=>job, stop, retry});
+  const loadDraft = setupPlanImport({ui,send,market,onList,selected,change,
+    available:()=>ready && !job && !claiming, clearPicks:()=>{picks.clear(); poolKey="";}});
   const supported = () => onList() || market.here();
   const refreshReceipt = () => send({type:"receipt"}).then(market.showReceipt).catch(()=>{});
   ui.mode.onchange = () => {
@@ -274,6 +276,7 @@
     drawPool(choices);
     ui.single.hidden = ui.deny.hidden = ui.multi.open;
     ui.deny.disabled = !selected() || banned(selected());
+    ui.aiBox.hidden = market.cloning();
     if (market.render(selected())) {
       if (!result) detail.textContent = "请保持电脑唤醒、标签页打开。";
       return;
@@ -588,6 +591,6 @@
     rules = saved;
     ready = true;
     if (task && supported()) begin(task);
-    else syncPage();
+    else { syncPage(); loadDraft().catch(()=>stop("请重新粘贴选卡配置。")); }
   }).catch(() => stop("扩展连接失败，请刷新页面。"));
 })();

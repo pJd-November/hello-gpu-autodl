@@ -31,8 +31,8 @@ const url = "https://www.autodl.com/console/instance/list";
     await page.waitForSelector("#hello-gpu");
     await page.waitForTimeout(600);
     console.log(channel, ctx.browser().version(), "workers", ctx.serviceWorkers().length);
-    // Fold, mode, block, target, CUDA note, candidates, blacklist, pairing.
-    for (let i = 0; i < 8; i++) await page.keyboard.press("Tab");
+    // Fold, mode, AI, block, target, CUDA note, candidates, blacklist, pairing.
+    for (let i = 0; i < 9; i++) await page.keyboard.press("Tab");
     if (process.env.HELLO_TEST_CODE) {
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");

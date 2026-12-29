@@ -12,6 +12,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 import engine
+from assistant_ui import Wizard
 from bridge import Pair
 from runner import write_json
 
@@ -46,7 +47,7 @@ class Window:
         self.passwd = tk.StringVar()
         self.after = tk.BooleanVar()
         self.message = tk.StringVar(value="准备就绪 · 登录密码只在本次会话使用")
-        root.title("Hello GPU   /   训练工作台  2.1.0")
+        root.title("Hello GPU   /   训练工作台  2.2.0")
         root.configure(bg=BG)
         root.option_add("*Font", ("Microsoft YaHei UI", 10))
         root.geometry(f"1040x{min(794, root.winfo_screenheight()-75)}")
@@ -61,9 +62,11 @@ class Window:
         head.pack(fill="x")
         tk.Label(head, text="Hello GPU", bg=NAVY, fg="white",
                  font=("Segoe UI", 17, "bold")).pack(side="left")
-        tk.Label(head, text="  /   训练工作台    2.1.0", bg=NAVY, fg="#c5dcff").pack(side="left")
+        tk.Label(head, text="  /   训练工作台    2.2.0", bg=NAVY, fg="#c5dcff").pack(side="left")
         self.button(head, "打开 AutoDL ↗", lambda: webbrowser.open(LIST), active=True).pack(side="right")
         self.button(head, "使用指南", self.guide, active=True).pack(side="right", padx=8)
+
+        self.button(head, "AI 帮我配置", lambda:Wizard(self), blue=True).pack(side="right")
 
         # Scrolling keeps every control accessible on smaller notebook displays.
         frame = tk.Frame(root, bg=BG)
@@ -78,7 +81,7 @@ class Window:
         body.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window, width=e.width))
         def scroll(event):
-            if not isinstance(event.widget, tk.Text):
+            if event.widget.winfo_toplevel() == root and not isinstance(event.widget, tk.Text):
                 canvas.yview_scroll(-int(event.delta / 120), "units")
         root.bind_all("<MouseWheel>", scroll)
         body.columnconfigure(0, weight=11, uniform="panels")
@@ -328,7 +331,7 @@ class Window:
                     engine.validate(dict(tasks, **conn))
                 names = "、".join(profiles) if mode=="pair" else self.fields["ssh"].get()
                 action = "本次校验通过 10 秒后自动关机，请确认没有其他任务。" if self.after.get() else "本次不自动关机，请注意计费。"
-                if not messagebox.askyesno("确认本次训练", f"{names}\n{tasks['work']}\n\n仅运行你信任的前台命令。{action}\n继续？"):
+                if not messagebox.askyesno("确认本次训练", f"{names}\n{tasks['work']}\n\n{tasks['command'][:600]}{'… 请核对完整命令' if len(tasks['command'])>600 else ''}\n\n仅运行你信任的前台命令。{action}\n继续？"):
                     return
         except ValueError as exc:
             return messagebox.showwarning("请检查填写内容",str(exc))
@@ -432,6 +435,11 @@ if __name__ == "__main__":
         win.withdraw()
         with tempfile.TemporaryDirectory() as tmp:
             app = Window(win, Path(tmp))
+            wizard = Wizard(app)
+            wizard.demo()
+            wizard.prepare()
+            assert "train.py" in wizard.prompt.get("1.0","end")
+            wizard.close()
             app.example()
             win.update()
             assert not app.after.get() and engine.RUNNER.is_file()

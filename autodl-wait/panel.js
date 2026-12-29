@@ -51,6 +51,10 @@ function createGpuPanel() {
       .filters { display:flex; gap:6px }
       .filters input,.filters select { font-size:13px; min-width:0; padding:6px }
       #deny { color:#8a3044; font-size:12px; background:#fff0f1; padding:3px 7px }
+      #aiPlan { display:block; width:100%; resize:vertical; padding:8px; border:1px solid #bbc9e3; border-radius:9px;
+        color:#19294a; background:#f4f7ff; font:13px/1.5 Consolas,monospace; margin:6px 0 }
+      #aiImport { padding:7px 10px; background:#2455d8; color:white }
+      #aiMessage { color:#485a78; margin-top:6px }
       #market { font-size:13px }
       #market .line input { width:125px; margin:0; padding:6px }
       #market p,#intro { color:#47597c; margin:0 0 9px }
@@ -78,6 +82,13 @@ function createGpuPanel() {
             <option value="clone">自动克隆 · 系统盘和数据盘</option>
             <option value="rent">自动租新卡 · 基础镜像</option>
           </select>
+          <details id="aiBox">
+            <summary>AI 配置 · 从工作台导入</summary>
+            <p>打开 HelloGPU.exe → AI 帮我配置 → 复制选卡配置。这里只粘贴选卡 JSON。</p>
+            <textarea id="aiPlan" rows="4" maxlength="8192" spellcheck="false" placeholder="粘贴选卡配置，不要粘贴密钥" aria-label="AI 选卡配置"></textarea>
+            <button id="aiImport">预览并填入</button>
+            <p id="aiMessage" role="status">仅填写，不会自动开机或下单。</p>
+          </details>
           <p id="intro" hidden></p>
           <div id="sourceLine" class="line"><label id="sourceTitle" for="target">要开机的实例</label><button id="deny">拉黑此台</button></div>
           <div id="single">

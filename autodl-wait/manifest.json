@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Hello GPU · AutoDL 等卡与训练",
-  "version": "2.1.0",
-  "description": "原实例等卡、同区双盘克隆或按量租新卡。可预演、限价、排除主机，已有实例可配对 Windows 训练工作台。",
+  "version": "2.2.0",
+  "description": "导入 AI 选卡配置，支持原实例等卡、同区双盘克隆或按量租新卡。可预演、限价、排除主机，已有实例可配对 Windows 训练工作台。",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*"],
@@ -13,6 +13,6 @@
     "matches": ["https://www.autodl.com/console/*", "https://autodl.com/console/*",
       "https://www.autodl.com/create*", "https://autodl.com/create*",
       "https://www.autodl.com/cloneInstance*", "https://autodl.com/cloneInstance*"],
-    "js": ["panel.js", "market.js", "wait.js"]
+    "js": ["panel.js", "market.js", "ai.js", "wait.js"]
   }]
 }

@@ -75,6 +75,58 @@ async function run() {
         path:path.join(__dirname, "..", "docs", name + ".png")
       });
     };
+    if (process.argv.includes("--ai")) {
+      const field = key=>p.locator("#"+key);
+      const fill = async plan=>{
+        if (!await field("aiPlan").isVisible()) await p.locator("#aiBox summary").click();
+        await field("aiPlan").fill(JSON.stringify(plan,null,2));
+        await field("aiImport").click();
+      };
+      const plan = {mode:"clone",gpu:["RTX 4090"],min_vram:24,max_price:2,clone_after:15};
+      await open(row("北京A区 / 360机<br>"+id).replace("RTX 3090","RTX 3090 × 1卡"));
+      await fill({...plan,charge:true});
+      assert.equal(await field("mode").inputValue(),"wait");
+      await fill({...plan,command:"python train.py"});
+      assert.equal(await field("mode").inputValue(),"wait");
+      await fill(plan);
+      assert.equal(await field("models").inputValue(),"RTX 4090");
+      assert.equal(await field("grace").inputValue(),"15");
+      assert.equal(await field("cap").inputValue(),"2");
+      await field("avoid").fill("111机");
+      await field("charge").check();
+      await fill({...plan,max_price:5});
+      assert.equal(await field("cap").inputValue(),"2");
+      await fill({...plan,max_price:1.5});
+      assert.equal(await field("avoid").inputValue(),"111机");
+      assert(!await field("charge").isChecked());
+      await check([]);
+      await open(row(id)+row(other).replace("RTX 3090","RTX 4090"));
+      await fill({mode:"wait",gpu:["3090"],retry_seconds:30,wait_minutes:120});
+      assert.equal(await p.locator("#pool input").count(),1);
+      assert(await toggle.isDisabled());
+      assert.equal(await field("interval").inputValue(),"30");
+      assert.equal(await field("limit").inputValue(),"120");
+      await check([]);
+      await open();
+      const rent = {mode:"rent",gpu:["3090"],cards:2,region:"北京A区",max_price:3,cuda:"12.1"};
+      await p.setViewportSize({width:1280,height:1060});
+      await p.locator("#aiBox summary").click();
+      await field("aiPlan").fill(JSON.stringify(rent));
+      await shot("ai");
+      const create = new URL("/create",url).href;
+      await ctx.route(create, route=>route.fulfill({contentType:"text/html",body:html("")}));
+      await fill(rent);
+      await p.waitForURL(create);
+      await field("aiMessage").filter({hasText:"保持预演"}).waitFor();
+      assert.equal(await field("region").inputValue(),"北京A区");
+      assert.equal(await field("driver").inputValue(),"12.1");
+      assert.equal(await field("cards").inputValue(),"2");
+      assert(!await field("charge").isChecked());
+      assert(!store.active && !store["draft-1"]);
+      await check([]);
+      console.log("PASS",channel,"AI import, safe controls, wait filters, clone and rental handoff");
+      return;
+    }
     if (process.argv.includes("--market")) {
       await require("./market_cases.cjs")({ctx,p,open,shot,id,row,toggle,out,url,local});
       console.log("PASS",channel,b.version(),"offline clone + rental, quote and submission guards");

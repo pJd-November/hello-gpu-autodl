@@ -27,6 +27,17 @@ function cloneDestination(task, url) {
 
 async function handle(message, tab) {
   const {active} = await store.get("active");
+  if (message.type === "draft" || message.type === "readDraft") {
+    const key = "draft-" + tab;
+    if (message.type === "draft") {
+      if (message.plan?.mode !== "rent" || JSON.stringify(message.plan).length > 8192) return false;
+      await store.set({[key]:{plan:message.plan, expiry:Date.now()+60000}});
+      return true;
+    }
+    const draft = (await store.get(key))[key];
+    if (draft) await store.remove(key);
+    return draft?.expiry > Date.now() ? draft.plan : null;
+  }
   if (message.type === "cudaNotes") {
     const local = chrome.storage.local;
     const notes = (await local.get("cudaNotes")).cudaNotes || [];
@@ -111,6 +122,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 });
 
 chrome.tabs.onRemoved.addListener(tab => enqueue(async () => {
+  await store.remove("draft-" + tab);
   if ((await store.get("active")).active?.tab === tab) await store.remove("active");
 }));
 

@@ -1,4 +1,4 @@
-# Hello GPU 2.1.0 构建与测试
+# Hello GPU 2.2.0 构建与测试
 
 日常使用请下载 [Windows x64 附件](https://github.com/pJd-November/hello-gpu-autodl/releases/latest/download/Hello-GPU.zip)。以下步骤供开发者复现，在项目根目录以 PowerShell 执行。
 
@@ -21,6 +21,7 @@ Python 测试需要 Git Bash 或 Linux Bash。浏览器测试需要 Node.js、Pl
 
 ```powershell
 $env:TEST_PYTHON = (Resolve-Path .venv\Scripts\python.exe).Path
+& $env:TEST_PYTHON tests/test_ai.py
 & $env:TEST_PYTHON tests/test_desktop.py
 & $env:TEST_PYTHON tests/test_transport.py
 npm install --no-save --package-lock=false playwright
@@ -28,9 +29,12 @@ node tests/autodl_wait_check.cjs chrome
 node tests/autodl_wait_check.cjs msedge
 node tests/autodl_wait_check.cjs chrome --market
 node tests/autodl_wait_check.cjs msedge --market
+node tests/autodl_wait_check.cjs chrome --ai
+node tests/autodl_wait_check.cjs msedge --ai
 node tests/pair_check.cjs
 ```
 
+- AI 向导测试使用临时目录和离线替身，检查摘要、无密钥提示词、HTTPS 请求和错误响应、导入验证、预算、命令及关机授权。浏览器 --ai 测试覆盖筛选、保留排除名单、拒绝超限和跨页草稿。未调用真实收费模型。
 - 两种浏览器的模拟页面用替代的扩展接口验证筛选、黑名单、候选轮换、跨标签页互斥、确认、停止与超时。Edge 另加载完整扩展，真实等待 45 秒再刷新，通过本机服务测试一次性配对。
 - 新租和双盘克隆使用本地合成页面模拟跳转、选机、选择镜像和下单。测试预演、来源不符、缺少数据盘、时价超限、额外日费和刷新后的下单保护。不会访问真实账户或付款。
 - 本地 Bash 执行样例任务，检查文件变更、失败退出、丢失提交回执、恢复、完整性和关机保护。回环 SSH/SFTP 测试使用临时主机密钥，检查主机指纹和大文件断点续传。关机使用替身，测试不触发系统关机。
