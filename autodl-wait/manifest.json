@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hello GPU · AutoDL 等卡与训练",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "按 GPU 和 CUDA 筛选已有实例，跳过黑名单，只开一台。可配对 Windows 客户端提交训练、校验回传。",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],

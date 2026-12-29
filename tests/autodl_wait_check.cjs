@@ -50,12 +50,13 @@ async function run() {
       pages.set(tab, page);
       page.setDefaultTimeout(4500);
       await page.exposeFunction("send", message => new Promise(resolve => receive(message, {tab:{id:tab}}, resolve)));
-      page.on("dialog", d => accept ? d.accept(d.type()==="prompt" ? "JupyterLab 无法打开" : undefined) : d.dismiss());
+      page.on("dialog", d => accept ? d.accept(d.type()==="prompt" ?
+        (d.message().includes("标注") ? "12.4" : "JupyterLab 无法打开") : undefined) : d.dismiss());
       await page.addInitScript(s => {
         const timeout = window.setTimeout, now = Date.now;
         window.offset = 0;
         Date.now = () => now() + window.offset;
-        window.setTimeout = (fn, ms, ...args) => timeout(fn, ms === 45000 ? 1800 : ms, ...args);
+        window.setTimeout = (fn, ms, ...args) => timeout(fn, [15000,45000].includes(ms) ? 1800 : ms, ...args);
         window.chrome.runtime = {sendMessage:window.send, onMessage:{addListener:fn => window.listener = fn}};
         window.addEventListener("DOMContentLoaded", () => eval(s));
       }, source);
@@ -80,8 +81,36 @@ async function run() {
     await open(row(id+"...")); assert(await toggle.isDisabled());
     await open(row("Workstation 1<br>实例 ID："+id)); assert.equal(await target.inputValue(), id);
     await open(row("华北区 / A1机<br>z3x235-jk4ftc<br>工作站")); assert.equal(await target.inputValue(), "z3x235-jk4ftc");
-    const a = row(id).replace("RTX 3090","RTX 3090 CUDA 12.10");
-    const bRow = row(other).replace("RTX 3090","RTX 4090D CUDA 12.1");
+    const named = row("北京A区 / 360机<br>"+id).replace("RTX 3090","RTX 2080 Ti × 1卡");
+    await open(named);
+    assert.equal(await target.locator("option:checked").innerText(), "北京A区/360机/RTX 2080 Ti * 1卡");
+    assert.equal(await target.inputValue(),id);
+    assert.match(await p.locator("#selectionInfo").innerText(),/未标注/);
+    await p.locator("#annotate").click();
+    await p.locator("#selectionInfo").filter({hasText:"12.4"}).waitFor();
+    await open(named);
+    assert.match(await p.locator("#selectionInfo").innerText(),/12.4（手动）/);
+    await open(named.replace("RTX 2080 Ti",'<span title="最高支持 CUDA 版本：12.8">RTX 2080 Ti</span>'));
+    assert.match(await p.locator("#selectionInfo").innerText(),/12.8/);
+    await shot("choose");
+    await open(named.replace("RTX 2080 Ti",'<span aria-describedby="tip">RTX 2080 Ti</span>')+
+      '<tr hidden><td><span id="tip" role="tooltip">CUDA 最高支持 12.6</span></td></tr>');
+    assert.match(await p.locator("#selectionInfo").innerText(),/12.6/);
+    await open(named+named.replace(id,other));
+    assert.match(await target.locator("option").nth(1).innerText(),new RegExp(id));
+    await open(row(id, "已关机", "disabled"));
+    await p.locator("#limit").selectOption("1440");
+    await p.locator("#interval").selectOption("15");
+    await toggle.click();
+    await p.locator("#clock").filter({hasText:"秒后刷新"}).waitFor();
+    assert(store.active.end - Date.now() > 86390000);
+    await p.waitForEvent("load");
+    await p.locator("#clock").filter({hasText:/1[45] 秒后刷新/}).waitFor();
+    await toggle.click();
+    assert.equal(await p.locator("#limit").inputValue(),"1440");
+    assert.equal(await p.locator("#interval").inputValue(),"15");
+    const a = row("北京A区 / 360机<br>"+id).replace("RTX 3090","RTX 3090 * 1卡 CUDA 12.10");
+    const bRow = row("北京B区 / 117机<br>"+other).replace("RTX 3090","RTX 4090D * 1卡 CUDA 12.1");
     const pair = a+bRow+row("b09adf-1055");
     await open(pair);
     await p.locator("#multi summary").click();
@@ -102,7 +131,7 @@ async function run() {
     await p.waitForFunction(()=>document.querySelector("#hello-gpu").shadowRoot.querySelectorAll("#pool input").length===1);
     await toggle.click();
     await p.waitForFunction(()=>window.clicked.length===1);
-    await check([other]);
+    await check(["北京B区 / 117机\n"+other]);
     await open(a);
     assert(await toggle.isDisabled());
     await target.selectOption("!");
@@ -115,12 +144,11 @@ async function run() {
     await p.locator("#multi summary").click();
     await p.locator("#pool input").first().check();
     await p.locator("#pool input").last().check();
-    await toggle.click(); await p.waitForFunction(()=>window.clicked.length===1); await check([other]);
+    await toggle.click(); await p.waitForFunction(()=>window.clicked.length===1); await check(["北京B区 / 117机\n"+other]);
     await open(row(id)+row(other)); assert(await toggle.isDisabled());
     await target.selectOption("!");
     await p.locator("#manual").fill(id.slice(0,6)); assert(await toggle.isDisabled());
     await target.selectOption(id);
-    await shot("choose");
     accept=false; await toggle.click(); await check([]); accept=true;
     await open(row(id, "已关机", "disabled"));
     assert.equal(await target.inputValue(), id);

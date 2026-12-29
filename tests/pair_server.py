@@ -11,6 +11,6 @@ stop = threading.Event()
 timeout = threading.Timer(80, stop.set)
 timeout.daemon = True
 timeout.start()
-selected = pair.wait(lambda _, code: print(code,flush=True) if code else None,stop)
+selected = pair.wait(lambda event, code: print(code,flush=True) if event == "code" and code else None,stop)
 assert selected == "123456-abcd"
 print("paired", flush=True)

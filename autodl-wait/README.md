@@ -1,6 +1,6 @@
-# Hello GPU 2.0
+# Hello GPU 2.0.1
 
-在桌面版 Edge 或 Chrome 扩展管理页中开启开发者模式，点击加载解压缩的扩展，选择本目录。刷新 [AutoDL 普通容器实例列表](https://www.autodl.com/console/instance/list)。
+在桌面版 Edge 或 Chrome 扩展管理页中开启开发者模式，点击「加载解压缩的扩展」或「加载未打包的扩展程序」，选择本目录。刷新 [AutoDL 普通容器实例列表](https://www.autodl.com/console/instance/list)。
 
 可直接等卡，或先在 Windows 工作台登记实例并建立一次性配对。筛选依据页面文字。黑名单按完整实例 ID 存在本地浏览器中。请勿同时在多个浏览器或配置中等卡。
 

@@ -8,7 +8,8 @@
   }
   const ui = createGpuPanel();
   const {target, toggle, manual, detail} = ui;
-  const interval = 45000;
+  const delayMs = () => [15,30,45,60,120].includes(Number(ui.interval.value)) ? Number(ui.interval.value)*1000 : 45000;
+  const duration = minutes => minutes < 60 ? minutes + " 分钟" : (minutes / 60) + " 小时";
   let job = null;
   let ready = false;
   let claiming = false;
@@ -20,7 +21,11 @@
     !/运行中|开机中|启动中|维护|故障|异常|释放中|排队中|已预约/.test(state);
   const splitTokens = value => value.split(/[^a-zA-Z0-9_-]+/).filter(Boolean);
   const idFormat = /^[a-zA-Z0-9_-]{6,80}$/;
-  const time = ms => new Date(ms).toLocaleTimeString("zh-CN", {hour12:false});
+  const time = ms => {
+    const end = new Date(ms);
+    return (end.toDateString() === new Date().toDateString() ? "" : "明天 ") +
+      end.toLocaleTimeString("zh-CN", {hour12:false});
+  };
   async function send(message) {
     const reply = await chrome.runtime.sendMessage(message);
     if (reply?.error) throw new Error("Extension storage unavailable");
@@ -71,17 +76,74 @@
   }
 
 
-  let rules = [], poolKey = "";
+  let rules = [], notes = [], poolKey = "";
   const picks = new Set();
   const banned = id => rules.some(r => r.id === id);
   function filters() {
     return {gpu:ui.gpu.value.trim(), cuda:ui.cuda.value.trim(), compare:ui.compare.value};
   }
+  function hints(cell) {
+    const parts = [cell.innerText];
+    for (const node of [cell, ...cell.querySelectorAll("[title],[aria-label],[aria-describedby],[data-tooltip]")]) {
+      for (const attr of ["title", "aria-label", "data-tooltip"]) parts.push(node.getAttribute(attr));
+      for (const ref of (node.getAttribute("aria-describedby") || "").split(/\s+/)) {
+        const tip = ref && document.getElementById(ref);
+        if (tip && tip.matches('[role="tooltip"],.el-popper,.el-tooltip__popper')) parts.push(tip.textContent);
+      }
+    }
+    return parts.filter(Boolean).join("\n");
+  }
+
+  function machineName(row) {
+    const pattern = /([\u4e00-\u9fffA-Za-z0-9-]{1,12}区)\s*(?:[/／|·-]\s*)?(?:主机(?:编号)?[:：]?\s*)?([A-Za-z0-9-]+)\s*(?:号)?机/;
+    for (const cell of [row.cells[0], row.cells[2]]) {
+      const found = hints(cell).match(pattern);
+      if (found) return found[1] + "/" + found[2] + "机";
+    }
+    return "";
+  }
+
   function specs(row) {
     const spec = row.cells[2].innerText.trim();
-    const cuda = row.innerText.match(/\bCUDA(?:\s*(?:版本|上限|version))?\s*[:：=≤≥v]*\s*(\d+\.\d+)(?![\d.])/i);
-    return {model:spec.split(/\n|CUDA/i)[0].trim().slice(0, 60), cuda:cuda?.[1] || ""};
+    const model = spec.split(/\n|CUDA/i)[0].trim().replace(/^GPU\s*[:：]\s*/i, "")
+      .replace(/\s*[*×x]\s*(\d+)\s*(?:张|卡)/i, " * $1卡").slice(0, 60);
+    const text = Array.from(row.cells).slice(1,-1).map(hints).join("\n");
+    const versions = new Set(Array.from(text.matchAll(/\bCUDA\s*(?:(?:最高|最大|版本|支持|上限|可用|version|max|supported|up to|驱动|[:：=≤≥<>v()（）])\s*){0,10}(\d{1,2}\.\d{1,2})(?!\d)/gi), m => m[1]));
+    const marked = notes.find(note => note.id === instanceId(row))?.version;
+    // Conflicting page values cannot be safely used for automatic filtering.
+    const cuda = versions.size === 1 ? [...versions][0] : versions.size === 0 ? marked : "";
+    return {model, cuda, source:versions.size > 1 ? "页面版本冲突" :
+      versions.size === 1 ? "页面" : marked ? "手动" : "未标注"};
   }
+
+  function describe(row) {
+    const id = instanceId(row);
+    const {model, cuda, source} = specs(row);
+    const machine = machineName(row);
+    const title = machine ? machine + "/" + model : id + " · " + model;
+    const info = (machine ? id + " · " : "") + (cuda ? "CUDA " + cuda + (source === "手动" ? "（手动）" : "") : "CUDA " + source);
+    return {id, title, info, source};
+  }
+
+  const display = id => {
+    const row = findRow(id);
+    return row ? describe(row).title : id;
+  };
+
+  ui.annotate.onclick = async e => {
+    const id = selected();
+    if (!e.isTrusted || !findRow(id) || banned(id)) return;
+    const note = notes.find(x => x.id === id);
+    const value = prompt("为 " + id + " 标注已核实的驱动支持上限，如 12.4。留空清除。页面有明确版本时以页面为准。", note?.version || "");
+    if (value === null) return;
+    const version = value.trim();
+    if (version && !/^\d{1,2}\.\d{1,2}$/.test(version)) return alert("请按 12.4 这样的格式输入");
+    try {
+      notes = await send({type:"cudaNotes", id, version});
+      change();
+    } catch { alert("标注保存失败，请刷新后重试。"); }
+  };
+
   function fits(row, rule) {
     const {model, cuda} = specs(row);
     if (rule.gpu) {
@@ -140,12 +202,15 @@
     for (const rule of rules) {
       entry(ui.blocked, rule.id + " · " + rule.reason, "移除", () => editRule(rule.id, true));
     }
-    for (const {id,title} of choices) {
+    for (const {id,title,info} of choices) {
       if (!eligible(id, filters())) {
         picks.delete(id);
         continue;
       }
       const caption = entry(ui.pool, title, "拉黑", () => editRule(id));
+      const extra = document.createElement("small");
+      extra.textContent = info;
+      caption.append(extra);
       const box = document.createElement("input");
       box.type = "checkbox";
       box.checked = picks.has(id);
@@ -169,9 +234,12 @@
     const choices = list.flatMap((row, i) => {
       const id = ids[i];
       if (!id || banned(id) || ids.indexOf(id) !== ids.lastIndexOf(id) || !stopped(label(row.cells[1]))) return [];
-      const {model, cuda} = specs(row);
-      return [{id, title:id + " · " + model + " · CUDA " + (cuda || "未知")}];
+      return [describe(row)];
     });
+    const titles = choices.map(item => item.title);
+    for (const item of choices) {
+      if (titles.indexOf(item.title) !== titles.lastIndexOf(item.title)) item.title += " · " + item.id;
+    }
     const signature = JSON.stringify(choices);
     if (lastOptions !== signature) {
       const old = target.value;
@@ -184,6 +252,11 @@
       lastOptions = signature;
     }
     manual.hidden = target.value !== "!";
+    const choice = choices.find(item => item.id === selected());
+    ui.identity.hidden = !choice;
+    ui.selectionInfo.textContent = choice?.info || "";
+    ui.annotate.hidden = choice?.source !== "未标注" && !notes.some(n => n.id === selected());
+    ui.annotate.textContent = choice?.source === "手动" ? "改标注" : "标注 CUDA";
     drawPool(choices);
     ui.single.hidden = ui.deny.hidden = ui.multi.open;
     ui.deny.disabled = !selected() || banned(selected());
@@ -191,7 +264,7 @@
     if (!result) {
       detail.textContent = !manual.hidden && toggle.disabled ? "请核对完整 ID，目标必须在当前页且处于关机状态。" :
         !choices.length ? "请打开普通容器实例列表，检查关机状态及分页。" :
-        "缺卡时每 45 秒刷新一次。请保留此标签页，让电脑保持唤醒。";
+        (delayMs() < 30000 ? "间隔较短，可能触发限流。" : "") + "请保持电脑唤醒、标签页打开。";
     }
   }
   function change() {
@@ -199,14 +272,18 @@
     ui.status.textContent = "选择实例";
     updateOptions();
   }
-  target.onchange = manual.oninput = change;
+  target.onchange = manual.oninput = ui.interval.onchange = change;
 
   function stop(reason, status = "已停止") {
     clearTimeout(timer);
     if (job) send({type:"finish", key:job.key}).catch(() => {});
-    job = null;
     next = 0;
     result = true;
+    if (job) {
+      ui.interval.value = String((job.interval || 45000)/1000);
+      ui.limit.value = String(job.minutes || 60);
+    }
+    job = null;
     ui.setup.hidden = false;
     ui.progress.hidden = true;
     ui.status.textContent = status;
@@ -244,6 +321,7 @@
   }
 
   function retry(shortageBox = null) {
+    const interval = job.interval || 45000;
     next = Date.now() + interval;
     detail.textContent = shortageBox ? "缺卡提示会在刷新时关闭，无需点击弹窗。" : "GPU 暂不可用，保留此标签页即可。";
     tick();
@@ -351,7 +429,7 @@
         all(r.cells[r.cells.length-1], buttons).some(b => startLabel.test(label(b)) && enabled(b));
     });
     job.id = available || pool[0];
-    ui.id.textContent = job.id || "重新核对候选…";
+    ui.id.textContent = job.id ? display(job.id) : "重新核对候选…";
     const row = findRow(job.id);
     if (!row || all(document, ".instance-table .el-loading-mask").length) {
       if (Date.now() < until) return later(() => check(until), 500);
@@ -379,7 +457,7 @@
     ui.foldPanel(false);
     ui.setup.hidden = true;
     ui.progress.hidden = false;
-    ui.id.textContent = task.id;
+    ui.id.textContent = display(task.id);
     toggle.disabled = false;
     toggle.textContent = "停止等待";
     toggle.classList.add("stop");
@@ -415,8 +493,10 @@
     }
     const url = pageKey();
     const minutes = Number(ui.limit.value);
-    if (!confirm("尝试开一台：" + ids.join("、") + (code ? "\n已配对时将执行桌面训练及所选关机策略。" : "\n仅开机，不自动关机。") + "\n请核对价格，开机后按平台计费。\n最长等待 " + minutes + " 分钟，缺卡时每 45 秒刷新一次。")) return;
-    const task = {id, ids, code, rule:ui.multi.open ? filters() : {}, url, end: Date.now() + minutes * 60000, round:1, key:crypto.randomUUID()};
+    const interval = delayMs();
+    const summary = ids.map(item => display(item) + "  [" + item + "]").join("\n");
+    if (!confirm("只尝试开一台：\n" + summary + (code ? "\n已配对时将执行桌面训练及所选关机策略。" : "\n仅开机，不自动关机。") + "\n请核对价格，开机后按平台计费。\n最长等待 " + duration(minutes) + "，缺卡时每 " + interval/1000 + " 秒刷新一次。")) return;
+    const task = {id, ids, code, minutes, interval, rule:ui.multi.open ? filters() : {}, url, end: Date.now() + minutes * 60000, round:1, key:crypto.randomUUID()};
     claiming = true;
     toggle.disabled = true;
     try {
@@ -438,14 +518,19 @@
     if (event.persisted && job) stop("页面已离开，等卡已停止。");
   });
   chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === "local" && changes.cudaNotes) {
+      notes = changes.cudaNotes.newValue || [];
+      updateOptions();
+    }
     if (area === "local" && changes.blocked) {
       rules = changes.blocked.newValue || [];
       if (job && banned(job.id)) stop("目标已拉黑，已停止。请核实已提交的请求。");
       updateOptions();
     }
   });
-  Promise.all([send({type:"rules"}), send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
-    url:pageKey()})]).then(([saved, task]) => {
+  Promise.all([send({type:"rules"}), send({type:"cudaNotes"}), send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
+    url:pageKey()})]).then(([saved, cudaNotes, task]) => {
+    notes = cudaNotes;
     rules = saved;
     ready = true;
     if (task && onList()) begin(task);

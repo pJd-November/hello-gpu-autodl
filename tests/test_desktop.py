@@ -155,7 +155,12 @@ class Tests(unittest.TestCase):
         pair = Pair(["a","b"])
         self.assertFalse(pair.accept(dict(event="check",code="bad",ids=["a"])))
         self.assertFalse(pair.accept(dict(event="ready",code=pair.code,ids=["a"])))
+        self.assertFalse(pair.accept(dict(event="check",code=pair.code,ids=["a"],remaining=86401)))
+        with patch("bridge.time.monotonic", return_value=10):
+            self.assertTrue(pair.accept(dict(event="check",code=pair.code,ids=["a"],remaining=86400)))
+            self.assertEqual(pair.deadline,86530)
         self.assertTrue(pair.accept(dict(event="check",code=pair.code,ids=["a"])))
+        self.assertEqual(pair.deadline,86530)
         self.assertFalse(pair.accept(dict(event="ready",code=pair.code,ids=["b"])))
         self.assertTrue(pair.accept(dict(event="ready",code=pair.code,ids=["a"])))
         self.assertFalse(pair.accept(dict(event="ready",code=pair.code,ids=["a"])))

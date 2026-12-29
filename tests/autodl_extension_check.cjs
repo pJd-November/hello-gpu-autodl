@@ -31,13 +31,14 @@ const url = "https://www.autodl.com/console/instance/list";
     await page.waitForSelector("#hello-gpu");
     await page.waitForTimeout(600);
     console.log(channel, ctx.browser().version(), "workers", ctx.serviceWorkers().length);
-    // Closed shadow tree. Fold, block, target, candidates, blacklist, pairing.
-    for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+    // Fold, block, target, CUDA note, candidates, blacklist, pairing.
+    for (let i = 0; i < 7; i++) await page.keyboard.press("Tab");
     if (process.env.HELLO_TEST_CODE) {
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
       await page.keyboard.type(process.env.HELLO_TEST_CODE);
     }
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");

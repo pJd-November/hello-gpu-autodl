@@ -46,7 +46,7 @@ class Window:
         self.passwd = tk.StringVar()
         self.after = tk.BooleanVar()
         self.message = tk.StringVar(value="准备就绪 · 登录密码只在本次会话使用")
-        root.title("Hello GPU   /   训练工作台  2.0")
+        root.title("Hello GPU   /   训练工作台  2.0.1")
         root.configure(bg=BG)
         root.option_add("*Font", ("Microsoft YaHei UI", 10))
         root.geometry(f"1040x{min(794, root.winfo_screenheight()-75)}")
@@ -61,7 +61,7 @@ class Window:
         head.pack(fill="x")
         tk.Label(head, text="Hello GPU", bg=NAVY, fg="white",
                  font=("Segoe UI", 17, "bold")).pack(side="left")
-        tk.Label(head, text="  /   训练工作台    2.0", bg=NAVY, fg="#c5dcff").pack(side="left")
+        tk.Label(head, text="  /   训练工作台    2.0.1", bg=NAVY, fg="#c5dcff").pack(side="left")
         self.button(head, "打开 AutoDL ↗", lambda: webbrowser.open(LIST), active=True).pack(side="right")
         self.button(head, "使用指南", self.guide, active=True).pack(side="right", padx=8)
 
@@ -392,7 +392,7 @@ class Window:
                 elif kind=="code":
                     self.code = val
                     self.paircode.set(val or "已收到开机通知")
-                    self.message.set("等待配对 · 130 分钟内有效" if val else "开始连接")
+                    self.message.set("请在 15 分钟内开始等卡，配对后自动同步等待时长" if val else "开始连接")
                 elif kind=="end":
                     self.busy = False
                     self.code = ""

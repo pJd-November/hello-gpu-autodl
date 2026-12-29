@@ -21,6 +21,20 @@ async function live(active) {
 
 async function handle(message, tab) {
   const {active} = await store.get("active");
+  if (message.type === "cudaNotes") {
+    const local = chrome.storage.local;
+    const notes = (await local.get("cudaNotes")).cudaNotes || [];
+    if (message.id && /^[\w-]{6,80}$/.test(message.id)) {
+      const cudaNotes = notes.filter(note => note.id !== message.id);
+      if (message.version) {
+        if (!/^\d{1,2}\.\d{1,2}$/.test(message.version)) throw new Error("Invalid CUDA version");
+        cudaNotes.push({id:message.id, version:message.version});
+      }
+      await local.set({cudaNotes});
+      return cudaNotes;
+    }
+    return notes;
+  }
   if (message.type === "rules") {
     const local = chrome.storage.local;
     const rules = (await local.get("blocked")).blocked || [];
@@ -54,7 +68,8 @@ async function handle(message, tab) {
     const response = await fetch("http://127.0.0.1:47198/task", {
       method:"POST", redirect:"error", credentials:"omit", signal:AbortSignal.timeout(4500),
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({code:message.code, event:message.event, ids:message.ids})
+      body:JSON.stringify({code:message.code, event:message.event, ids:message.ids,
+        remaining:Math.min(86400, Math.ceil((active.end - Date.now()) / 1000))})
     });
     return response.status === 204;
   }

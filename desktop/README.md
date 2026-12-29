@@ -1,4 +1,4 @@
-# Hello GPU 2.0 构建与测试
+# Hello GPU 2.0.1 构建与测试
 
 日常使用请下载 [Windows x64 附件](https://github.com/pJd-November/hello-gpu-autodl/releases/latest/download/Hello-GPU.zip)。以下步骤供开发者复现，在项目根目录以 PowerShell 执行。
 

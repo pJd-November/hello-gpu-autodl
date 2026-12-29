@@ -7,7 +7,7 @@ function createGpuPanel() {
     <style>
       * { box-sizing:border-box }
       [hidden] { display:none!important }
-      section { width:min(330px, calc(100vw - 32px)); background:#fff; color:#19294a;
+      section { width:min(364px, calc(100vw - 32px)); background:#fff; color:#19294a;
         border:1px solid #d5dff1; border-radius:18px; overflow:hidden;
         box-shadow:0 8px 36px #162c5926; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif }
       header { display:flex; align-items:center; gap:9px; background:#15244b; color:white;
@@ -21,7 +21,10 @@ function createGpuPanel() {
       main { padding:16px; max-height:calc(100vh - 100px); overflow:auto }
       label { display:block; font-weight:600; margin-bottom:6px }
       select,input { width:100%; border:1px solid #bbc9e3; padding:9px; background:white; margin-bottom:10px }
-      #limit { width:116px; padding:6px; margin:0 }
+      #limit,#interval { width:116px; padding:6px; margin:0 }
+      #identity { margin:-3px 0 9px; color:#485a78; font-size:12px; overflow-wrap:anywhere }
+      #annotate { background:#edf3ff; color:#1949ba; font-size:12px; padding:3px 6px }
+      #pool small { display:block; color:#485a78; margin-left:19px }
       .line { display:flex; align-items:center; justify-content:space-between; margin:3px 0 12px }
       .line label { margin:0 }
       p { margin:0; overflow-wrap:anywhere }
@@ -66,6 +69,7 @@ function createGpuPanel() {
           <div id="single">
             <select id="target"></select>
             <input id="manual" placeholder="粘贴第一列的完整实例 ID" aria-label="完整实例 ID" maxlength="80" hidden>
+            <div class="line" id="identity" hidden><span id="selectionInfo"></span><button id="annotate">标注 CUDA</button></div>
           </div>
           <details id="multi">
             <summary>多台候选 · 只开一台</summary>
@@ -74,7 +78,7 @@ function createGpuPanel() {
               <select id="compare" aria-label="CUDA 匹配方式"><option value="min">CUDA 至少</option><option value="eq">CUDA 等于</option></select>
               <input id="cuda" placeholder="如 12.1" aria-label="CUDA 版本">
             </div>
-            <p id="hint">按页面标注筛选，留空不限。请勾选候选。</p>
+            <p id="hint">留空不限。筛选时跳过未标版本的实例，可在单台模式标注 CUDA。</p>
             <div id="pool"></div>
           </details>
           <details id="black"><summary id="blackTitle">黑名单管理</summary>
@@ -90,6 +94,16 @@ function createGpuPanel() {
             <select id="limit">
               <option value="15">15 分钟</option><option value="30">30 分钟</option>
               <option value="60" selected>1 小时</option><option value="120">2 小时</option>
+              <option value="240">4 小时</option><option value="480">8 小时</option>
+              <option value="720">12 小时</option><option value="1440">24 小时</option>
+            </select>
+          </div>
+          <div class="line">
+            <label for="interval">缺卡重试间隔</label>
+            <select id="interval">
+              <option value="15">15 秒</option><option value="30">30 秒</option>
+              <option value="45" selected>45 秒</option><option value="60">60 秒</option>
+              <option value="120">120 秒</option>
             </select>
           </div>
         </div>
