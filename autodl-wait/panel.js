@@ -51,6 +51,13 @@ function createGpuPanel() {
       .filters { display:flex; gap:6px }
       .filters input,.filters select { font-size:13px; min-width:0; padding:6px }
       #deny { color:#8a3044; font-size:12px; background:#fff0f1; padding:3px 7px }
+      #market { font-size:13px }
+      #market .line input { width:125px; margin:0; padding:6px }
+      #market p,#intro { color:#47597c; margin:0 0 9px }
+      #market .charge,#receipt { padding:9px; border-radius:9px; background:#fff1de; color:#823f12 }
+      #charge { width:auto; vertical-align:middle; margin:0 6px 0 0 }
+      #readForm,#review { color:#1949ba; background:#edf3ff; padding:6px; margin:5px 0 }
+      #receipt { font-size:13px; margin-bottom:10px }
       #hint { color:#47597c; margin-bottom:6px }
     </style>
     <section aria-label="Hello GPU 等卡助手">
@@ -65,7 +72,14 @@ function createGpuPanel() {
       </header>
       <main>
         <div id="setup">
-          <div class="line"><label for="target">要开机的实例</label><button id="deny">拉黑此台</button></div>
+          <div id="receipt" hidden><p id="receiptText"></p><button id="review">已核对实例列表，解除下单锁</button></div>
+          <select id="mode" aria-label="任务类型">
+            <option value="wait">原实例等卡</option>
+            <option value="clone">自动克隆 · 系统盘和数据盘</option>
+            <option value="rent">自动租新卡 · 基础镜像</option>
+          </select>
+          <p id="intro" hidden></p>
+          <div id="sourceLine" class="line"><label id="sourceTitle" for="target">要开机的实例</label><button id="deny">拉黑此台</button></div>
           <div id="single">
             <select id="target"></select>
             <input id="manual" placeholder="粘贴第一列的完整实例 ID" aria-label="完整实例 ID" maxlength="80" hidden>
@@ -89,7 +103,32 @@ function createGpuPanel() {
           <details id="pair"><summary>连接桌面端训练（可选）</summary>
             <input id="code" autocomplete="off" placeholder="粘贴桌面端一次性配对码" aria-label="配对码">
           </details>
-          <div class="line">
+          <div id="market" hidden>
+            <div id="fallback">
+              <label for="grace">何时克隆</label>
+              <select id="grace"><option value="0">直接找新主机</option><option value="5">先尝试开原机 5 分钟</option><option value="15">先尝试开原机 15 分钟</option><option value="30">先尝试开原机 30 分钟</option></select>
+            </div>
+            <div id="newImage">
+              <p>在网页选地区、型号、卡数和基础镜像，再点下方按钮。也可直接填写。</p>
+              <button id="readForm">读取网页选择</button>
+              <label for="region">地区</label><input id="region" placeholder="北京A区">
+              <label for="imagePath">基础镜像 · 四级完整路径</label>
+              <input id="imagePath" placeholder="框架 / 版本 / Python 环境 / CUDA">
+            </div>
+            <label for="models">GPU 型号 · 多个用逗号隔开</label>
+            <input id="models" placeholder="如 3090, 4090D">
+            <div class="line"><label for="cards">卡数</label><input id="cards" type="number" min="1" max="8" value="1"></div>
+            <div class="line"><label for="cap">整机上限（元/时）</label><input id="cap" placeholder="必填" inputmode="decimal"></div>
+            <details id="extra"><summary>显存、CUDA、排除主机和扩容</summary>
+              <div class="line"><label for="memory">每卡最少显存 GB</label><input id="memory" inputmode="numeric" placeholder="不限"></div>
+              <div class="line"><label for="driver">驱动至少支持 CUDA</label><input id="driver" placeholder="如 12.1"></div>
+              <label for="avoid">排除主机 · 当前地区，逗号分隔</label><input id="avoid" placeholder="如 360机, 117机">
+              <div id="storage" class="line"><label for="daily">原扩容上限（元/日）</label><input id="daily" inputmode="decimal" placeholder="默认 0"></div>
+            </details>
+            <label class="charge"><input id="charge" type="checkbox" autocomplete="off">允许本次自动下单并开机（会计费）</label>
+            <p>不勾选只预演。新实例需另行连接工作台。</p>
+          </div>
+          <div class="line" id="limitLine">
             <label for="limit">最长等待</label>
             <select id="limit">
               <option value="15">15 分钟</option><option value="30">30 分钟</option>
@@ -98,7 +137,7 @@ function createGpuPanel() {
               <option value="720">12 小时</option><option value="1440">24 小时</option>
             </select>
           </div>
-          <div class="line">
+          <div class="line" id="intervalLine">
             <label for="interval">缺卡重试间隔</label>
             <select id="interval">
               <option value="15">15 秒</option><option value="30">30 秒</option>

@@ -1,0 +1,432 @@
+// AutoDL ordinary containers. Only interact with visible controls in the user's tab.
+function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, findRow, instanceId,
+    machineName, specs, stopped, getRules, pageKey, onList, getJob, stop, retry}) {
+  const one = list => list.length === 1 ? list[0] : null;
+  const clean = s => s.replace(/\s/g,"").toUpperCase();
+  const gpu = s => clean(s).replace(/^(?:NVIDIA)?(?:GEFORCE)?(?:RTX|GTX)?/,"");
+  const split = s => s.split(/[,，、]/).map(x => x.trim()).filter(Boolean);
+  const path = s => s.split(/[/／]/).map(x => x.trim()).filter(Boolean);
+  const version = v => /^\d{1,2}\.\d{1,2}$/.test(v) ? +v.split(".")[0]*1000 + +v.split(".")[1] : 0;
+  const money = v => /^\d{1,5}(?:\.\d{1,4})?$/.test(v) ? +v : NaN;
+  const selected = el => el && (el.querySelector("input") ? el.querySelector("input").checked :
+    el.matches(".is-active,.is-checked,[aria-checked=true]"));
+  const renting = () => /^\/create\/?$/.test(location.pathname);
+  const cloning = () => /^\/(?:console\/(?:instance\/)?)?cloneInstance\/?$/.test(location.pathname);
+  const here = () => renting() || cloning();
+  const fail = message => { throw Error(message); };
+  const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+  const busy = () => all(document,".el-loading-mask,button.is-loading,[aria-busy=true]").length;
+  const warning = () => alerts().some(a => !a.closest(".el-alert") ||
+    /限流|操作频繁|验证码|余额不足|欠费|价格变动|重新登录/.test(label(a)));
+  let priorSource, cloneContext, receipt;
+  function showReceipt(value) {
+    receipt = value;
+    ui.receipt.hidden = !value;
+    ui.receiptText.textContent = value ? "请核对上次尝试（" + new Date(value.at).toLocaleString() +
+      "）" + value.text + "。可能已计费，请勿重复创建。" : "";
+  }
+  ui.review.onclick = async e => {
+    if (!e.isTrusted || !receipt || getJob() || !confirm("请先查看 AutoDL 实例列表和计费记录。已确认上次结果，可以解除保护？")) return;
+    if (await send({type:"review",key:receipt.key})) showReceipt(null);
+    else showReceipt(await send({type:"receipt"}));
+  };
+
+  function controls() {
+    return all(document,"label").filter(x => !x.closest("tbody") && x.querySelector("input[type=radio],input[type=checkbox]"))
+      .map(el => {
+        const tag = el.querySelector(".region-tag");
+        const name = label(el).replace(tag ? label(tag) : "", "");
+        const model = name.match(/^(.+?)[（(]\d+\/\d+[）)]$/)?.[1];
+        return {el, name, model, on:selected(el)};
+      });
+  }
+  function imageInput() { return one(all(document,".el-cascader input:not([type=hidden])")); }
+  ui.readForm.onclick = e => {
+    if (!e.isTrusted || !renting()) return;
+    const checked = controls().filter(x => x.on);
+    ui.region.value = one(checked.filter(x => x.name.endsWith("区")))?.name || "";
+    ui.models.value = checked.filter(x => x.model).map(x=>x.model).join(", ");
+    ui.cards.value = one(checked.filter(x => /^[1-8]卡?$/.test(x.name)))?.name.replace("卡","") || "";
+    ui.imagePath.value = imageInput()?.value || "";
+    ui.charge.checked = false;
+    ui.detail.textContent = "已读取。请核对地区、型号、卡数、镜像并填写整机限价。";
+  };
+
+  function sourceInfo(id) {
+    const row = findRow(id);
+    if (!row || !stopped(label(row.cells[1])) || getRules().some(x=>x.id===id)) return null;
+    const machine = machineName(row);
+    const match = specs(row).model.replace(/查看详情/g,"").match(/^(.+?)\s*[*×xX]\s*(\d+)\s*(?:张|卡)?$/);
+    if (!machine || !match) return null;
+    return {id, region:machine.split("/")[0], machine, model:match[1].trim(), cards:+match[2]};
+  }
+
+  function render(id) {
+    if (renting()) ui.mode.value = "rent";
+    if (cloning()) ui.mode.value = "clone";
+    ui.mode.disabled = here();
+    const clone = ui.mode.value === "clone", rent = ui.mode.value === "rent";
+    const openPage = rent && onList();
+    if ((rent || clone) && ui.status.textContent==="选择实例") ui.status.textContent = "配置任务";
+    ui.sourceLine.hidden = ui.single.hidden = rent || here() || (!clone && ui.multi.open);
+    ui.multi.hidden = ui.pair.hidden = clone || rent;
+    ui.black.hidden = here() || rent;
+    ui.deny.hidden = !clone && ui.multi.open;
+    ui.sourceTitle.textContent = clone ? "选择已关机的来源" : "要开机的实例";
+    ui.fallback.hidden = !clone || here();
+    ui.newImage.hidden = clone;
+    ui.storage.hidden = !clone;
+    ui.limitLine.hidden = ui.intervalLine.hidden = openPage;
+    ui.market.hidden = (!clone && !rent) || openPage || (cloning() && !cloneContext);
+    ui.intro.hidden = !clone && !openPage;
+    ui.bill.textContent = clone || rent ? "新机可能持续计费，请在控制台核对并关机" : "开机后计费，关机策略由桌面端单独设置";
+    if (!clone && !rent) { ui.toggle.textContent = "开始等卡"; return false; }
+    const src = cloning() ? cloneContext : sourceInfo(id);
+    if (clone && src && priorSource !== src.id) {
+      ui.models.value = src.model;
+      ui.cards.value = src.cards;
+      ui.charge.checked = false;
+      priorSource = src.id;
+    }
+    ui.intro.textContent = openPage ? "打开 AutoDL 新建页后，按网页选择识别配置。打开页面不会下单。" :
+      src ? "从 " + src.machine + " 复制双盘到同区其他主机，保留原机。" :
+      "请从实例列表选择能识别地区、机号、型号和卡数的关机实例。";
+    ui.toggle.disabled = clone && !src;
+    ui.toggle.textContent = openPage ? "打开 AutoDL 新建页 →" :
+      !ui.charge.checked ? "开始预演 · 不下单" : clone ? "启动自动克隆" : "启动自动租新卡";
+    return true;
+  }
+
+  function configure(id) {
+    const clone = ui.mode.value === "clone";
+    const src = clone ? (cloning() ? cloneContext : sourceInfo(id)) : null;
+    if (clone && !src) fail("来源已变化，请回到实例列表重新选择。");
+    const region = clone ? src.region : ui.region.value.trim();
+    const models = [...new Set(split(ui.models.value).map(gpu))];
+    const image = clone ? [] : path(ui.imagePath.value);
+    const cards = Number(ui.cards.value), cap = money(ui.cap.value.trim());
+    const daily = clone ? money(ui.daily.value.trim() || "0") : 0;
+    const memory = Number(ui.memory.value), driver = ui.driver.value.trim();
+    const exclude = split(ui.avoid.value).map(n => clean(n).replace(/机$/,"")+"机");
+    if (!/^[\u4e00-\u9fffA-Za-z0-9-]+区$/.test(region)) fail("请填写网页上的完整地区名，例如北京A区。");
+    if (!models.length || models.some(m => !m || !/\d/.test(m))) fail("请填写完整 GPU 型号。");
+    if (!Number.isInteger(cards) || cards<1 || cards>8) fail("卡数请填 1 到 8。");
+    if (image.length !== 4 && !clone) fail("请在网页选好四级基础镜像，再点「读取网页选择」。");
+    if (!(cap > 0) || !(daily>=0)) fail("请填写正数整机时价上限，扩容日价上限可留空或填 0。");
+    if (!Number.isInteger(memory) || memory<0 || (driver && !version(driver))) fail("请核对显存和驱动版本，例如 24 和 12.1。");
+    if (exclude.some(x => !/^[A-Z0-9-]+机$/.test(x))) fail("排除主机请填机号，如 360机,117机。");
+    const grace = clone && onList() && ui.charge.checked ? Number(ui.grace.value) : 0;
+    if (grace >= Number(ui.limit.value)) fail("请把最长等待设得比原机等待更长。");
+    const dry = !ui.charge.checked;
+    if (!dry && receipt) fail("上次下单结果待核对，请先检查实例列表。");
+    const spec = {src,region,models,image,cards,cap,daily,memory,driver,exclude,dry,grace};
+    const explain = (dry ? "仅预演，不开机、不下单。" : "允许自动创建并开机一台，可能持续扣费。") +
+      (grace ? "\n先按原机报价尝试开机 " + grace + " 分钟（新机限价不适用于原机）。仅明确缺卡时才转克隆。" : "") +
+      (src ? "\n双盘克隆给自己，保留来源 " + src.id : "\n基础镜像 " + image.join(" / ")) +
+      "\n" + region + " · " + models.join(" 或 ") + " × " + cards + "卡" +
+      (memory ? "\n每卡显存 ≥ " + memory + " GB" : "") + (driver ? "\n驱动支持 CUDA ≥ " + driver : "") +
+      (exclude.length ? "\n跳过 " + exclude.join("、") : "") +
+      "\n新机整机 ≤ " + cap + " 元/时，扩容 ≤ " + daily + " 元/日。" +
+      "\n最长等 " + ui.limit.value + " 分钟。不会自动训练或关机。";
+    return confirm(explain) ? spec : null;
+  }
+  function restore(s) {
+    if (s.src) cloneContext = s.src;
+    priorSource = s.src?.id;
+    ui.mode.value = s.src ? "clone" : "rent";
+    ui.region.value = s.region;
+    ui.models.value = s.models.join(", ");
+    ui.cards.value = s.cards;
+    ui.cap.value = s.cap;
+    ui.imagePath.value = s.image.join(" / ");
+    ui.avoid.value = s.exclude.join(", ");
+    ui.memory.value = s.memory || "";
+    ui.driver.value = s.driver;
+    ui.daily.value = s.daily || "";
+    ui.grace.value = s.grace;
+    ui.charge.checked = false;
+  }
+
+  function guard(task) {
+    if (getJob() !== task || Date.now() >= task.end || task.url !== pageKey()) fail("页面或任务已变化，已停止。");
+    if (warning()) fail("请先处理平台提示，未继续操作。");
+    if (task.id && getRules().some(x=>x.id===task.id)) fail("来源已拉黑。");
+  }
+  async function until(task, read, why, timeout=8500) {
+    const deadline = Date.now()+timeout;
+    do {
+      guard(task);
+      const result = read();
+      if (result) return result;
+      await wait(180);
+    } while (Date.now()<deadline);
+    fail(why);
+  }
+
+  async function enterClone(task) {
+    const source = () => {
+      guard(task);
+      if (JSON.stringify(task.market.src)!==JSON.stringify(sourceInfo(task.id))) fail("来源规格或状态变化，已停止。");
+      return findRow(task.id);
+    };
+    const row = source();
+    const action = row.cells[row.cells.length-1];
+    const find = (scope, selector, pattern) => one(all(scope,selector).filter(x=>pattern.test(label(x)) && enabled(x)));
+    let item = find(action,buttons,/^克隆实例$/);
+    if (!item) {
+      const trigger = find(action,buttons,/^更多(?:操作)?$/) ||
+        find(action,".el-dropdown>span,span[aria-haspopup],span[aria-describedby],.el-popover__reference",/^更多(?:操作)?$/);
+      if (!trigger || all(document,".el-dropdown-menu,.el-popover,[role=menu]").length) fail("请先收起其他菜单，核对「更多」入口。");
+      trigger.dispatchEvent(new MouseEvent("mouseenter",{bubbles:false}));
+      trigger.dispatchEvent(new MouseEvent("mouseover",{bubbles:true}));
+      await wait(350);
+      source();
+      const menuItem = () => find(document,".el-dropdown-menu__item,[role=menuitem],.el-popover li,.menu-item,li",/^克隆实例$/) ||
+        find(document,".el-popover a,.el-popover button,.el-popover span",/^克隆实例$/);
+      if (!menuItem()) trigger.click();
+      item = await until(task,menuItem,"没有找到唯一可用的「克隆实例」。");
+    }
+    source();
+    if (dialogs().length || (item.closest("tr") && instanceId(item.closest("tr"))!==task.id)) fail("请核对来源行。");
+    item.click();
+    const box = await until(task,()=>one(dialogs()),"没有识别到克隆弹窗。");
+    const option = name => one(all(box,"label").filter(x=>label(x)===name));
+    const verify = () => {
+      source();
+      const text = label(box);
+      if (one(dialogs())!==box || !text.includes("克隆实例") ||
+          (!selected(option("克隆给自己")) && !(/需要克隆的数据/.test(text) && /源实例不受影响/.test(text) && !/他人|账号|接收方/.test(text))) ||
+          selected(option("克隆给他人")) || !selected(option("系统盘")) ||
+          all(box,"label").some(x=>selected(x) && !["系统盘","数据盘","克隆给自己"].includes(label(x))) ||
+          all(box,"input:not([type=radio]):not([type=checkbox]),textarea,select").length) fail("无法确认仅克隆给自己并保留原机。");
+    };
+    verify();
+    const disk = option("数据盘");
+    if (!disk || (!selected(disk) && !enabled(disk))) fail("数据盘不可选，未继续。");
+    if (!selected(disk)) disk.click();
+    await wait(300);
+    task.transfer = true;
+    if (!await send({type:"save",key:task.key,task})) fail("无法保存克隆任务。");
+    verify();
+    const go = find(box,buttons,/^继续$/);
+    if (!go || !selected(option("数据盘"))) fail("无法核实双盘，未继续。");
+    go.click();
+    // Some versions use client-side navigation, others load a new document.
+    for (let n=0; n<70 && getJob()===task; n++) {
+      await wait(200);
+      if (cloning()) {
+        const saved = await send({type:"take",url:pageKey()});
+        if (!saved || getJob()!==task) fail("克隆来源或数据盘参数不符。");
+        task.url = pageKey();
+        task.transfer = false;
+        return;
+      }
+    }
+    fail("未进入同一标签页的双盘克隆页。请核对页面。");
+  }
+
+  function disks(s) {
+    if (!s.src) {
+      if (!renting() || [...new URL(location.href).searchParams.keys()].some(k=>k!=="_random_")) fail("请使用普通新建页，避免带入其他订单参数。");
+      return {gb:0,cuda:s.image[3].replace(/^CUDA\s*[:：]?\s*/i,"")};
+    }
+    const q = new URL(location.href).searchParams;
+    const field = k => q.getAll(k).length===1 && q.get(k);
+    const bytes = field("expand_size");
+    if (!cloning() || field("id")!==s.src.id || !field("region") || field("copy_data_disk")!=="1" ||
+        q.getAll("use_address").some(Boolean) || !/^\d+$/.test(bytes) || !Number.isSafeInteger(+bytes)) {
+      fail("来源、地区或双盘参数不完整。请回实例列表重新开始。");
+    }
+    if (+bytes && !s.daily) fail("来源含付费扩容。请核对日价，在「显存、CUDA、排除主机和扩容」设日价上限。");
+    return {gb:Math.ceil(+bytes/1073741824), cuda:field("image_cuda") || ""};
+  }
+
+  // Find a single next change, then re-read the reactive form after the site updates.
+  function nextChoice(s, model) {
+    const choices = controls();
+    const exact = name => one(choices.filter(c=>c.name===name));
+    const wanted = [exact("按量计费"),exact(s.region),one(choices.filter(c=>c.model && gpu(c.model)===model)),
+      exact(String(s.cards)) || exact(s.cards+"卡")];
+    for (let i=0;i<wanted.length;i++) {
+      const item = wanted[i];
+      if (!item) return {missing:["按量计费",s.region,model,s.cards+"卡"][i], index:i};
+      if (!item.on) return {item,index:i};
+      if (i===2) {
+        const other = choices.find(c=>c.model && c!==item && c.on);
+        if (other) return {item:other,index:2};
+      }
+    }
+    if (choices.some(c=>c.on && c.name.endsWith("区") && c!==wanted[1])) fail("地区选择不唯一。");
+    if (choices.some(c=>c.on && /^[1-8]卡?$/.test(c.name) && c!==wanted[3])) fail("卡数不唯一。");
+    return null;
+  }
+  async function setFilters(task,model) {
+    const s = task.market;
+    for (let i=0;i<24;i++) {
+      await until(task,()=>!busy(),"网页加载超时。");
+      const step = nextChoice(s,model);
+      if (!step) return true;
+      if (step.missing) {
+        if (step.index===2 && s.models.length>1) return false;
+        fail("页面未找到 " + step.missing + "，请核对筛选条件。");
+      }
+      if (step.item.el.querySelector(":disabled") || !enabled(step.item.el)) {
+        if (step.index>=2) return false;
+        fail("该地区或按量计费不可选。");
+      }
+      step.item.el.click();
+      await wait(420);
+    }
+    fail("平台未确认筛选，请手动检查。");
+  }
+
+  function offers(s,model,disk) {
+    const head = one(all(document,"th").filter(h=>/^空闲GPU$/i.test(label(h)) && !h.closest(".el-table__fixed,.el-table__fixed-right")));
+    if (!head) return null;
+    const table = head.closest(".el-table") || head.closest("table");
+    const rows = all(table,"tbody tr").filter(r=>!r.closest(".el-table__fixed,.el-table__fixed-right"));
+    const result = [];
+    for (const row of rows) {
+      const text = label(row), cells = [...row.cells];
+      const pick = one([...row.querySelectorAll("input[type=radio]")]);
+      if (!pick || pick.disabled || !pick.value || pick.value==="on" || /已售罄|不可租|不可用|维护中|故障/.test(text)) continue;
+      const idle = cells[head.cellIndex] && label(cells[head.cellIndex]).match(/^(\d+)(?:卡|张)?(?:\/(\d+))?$/);
+      if (!idle || +idle[1]<s.cards || (idle[2] && +idle[1]>+idle[2])) continue;
+      const lines = cells.flatMap(c=>c.innerText.trim().split(/\n/).map(t=>t.trim()));
+      const machine = one(lines.flatMap(t=>t.match(/(?:^|[\s/／])([A-Z0-9-]+机)$/i)?.[1] || []));
+      const full = s.region + "/" + machine;
+      if (!machine || s.exclude.includes(clean(machine)) || (s.src && clean(full)===clean(s.src.machine)) ||
+          getRules().some(x=>x.machine && clean(x.machine)===clean(full))) continue;
+      if (lines.some(t=>/区\s*[/／]/.test(t) && !clean(t).startsWith(clean(s.region)))) continue;
+      const spec = lines.find(t=>gpu(t)===model || gpu(t.replace(/\s+\d+\s*GB$/i,""))===model);
+      if (!spec) continue;
+      const mem = spec.match(/(?:\s|[(（])(\d+)\s*GB/i) || text.match(/显存[:：]?(\d+)GB/i) ||
+        cells.find(c=>c.innerText.trim().split(/\n/).includes(spec))?.innerText.match(/\n\s*(\d+)\s*GB\b/i);
+      if (s.memory && (!mem || +mem[1]<s.memory)) continue;
+      const cuda = one([...row.innerText.matchAll(/CUDA\s*(?:版本|上限)?\s*[:：]?\s*(\d{1,2}\.\d{1,2})(?!\d)/gi)]);
+      const required = Math.max(version(s.driver),version(disk.cuda));
+      if (required && (!cuda || version(cuda[1])<required)) continue;
+      const room = text.match(/可扩容[:：]([\d,]+(?:\.\d+)?)(GB|TB)/i);
+      if (disk.gb && (!room || +room[1].replace(/,/g,"")*(room[2].toUpperCase()==="TB"?1024:1)<disk.gb)) continue;
+      const price = one([...text.matchAll(/[￥¥](\d+(?:\.\d+)?)\/(?:卡\/)?(?:小时|时|h)/gi)]);
+      if (price && +price[1]*s.cards > s.cap + 1e-8) continue;
+      result.push({pick,full,model,rate:price ? +price[1] : Infinity});
+    }
+    return result.sort((a,b)=>a.rate-b.rate);
+  }
+
+  const correctImage = s => controls().some(c=>c.name==="基础镜像" && c.on) &&
+    clean(path(imageInput()?.value || "").join("/"))===clean(s.image.join("/"));
+  async function setImage(task) {
+    const s = task.market;
+    if (correctImage(s)) return;
+    const base = one(controls().filter(x=>x.name==="基础镜像"));
+    if (!base) fail("无法确认基础镜像选项。");
+    if (!base.on) { base.el.click(); await wait(350); }
+    const input = await until(task,imageInput,"未找到基础镜像菜单。");
+    if (!all(document,".el-cascader-menu").length) input.click();
+    for (const [index,name] of s.image.entries()) {
+      const node = await until(task,()=>{
+        const menu = all(document,".el-cascader-menu")[index];
+        return menu && one(all(menu,".el-cascader-node").filter(n=>enabled(n) &&
+          clean(label(n.querySelector(".el-cascader-node__label") || n))===clean(name)));
+      },"镜像中没有唯一可选的 " + name + "。请重新读取网页选择。",3500);
+      node.click();
+      await wait(200);
+    }
+    await until(task,()=>correctImage(s),"基础镜像版本不符。");
+  }
+
+  function sizeInput() {
+    return one(all(document,'.el-input-number input,input[type=number],input[role=spinbutton]').filter(n=>!n.closest(".el-pagination")));
+  }
+  async function setDisk(task,disk) {
+    const expand = () => one(controls().filter(x=>x.name==="需要扩容"));
+    if (!disk.gb) {
+      if (expand()?.on) fail("请先取消网页的付费扩容。");
+      return;
+    }
+    if (expand() && !expand().on) { expand().el.click(); await wait(300); }
+    const input = await until(task,sizeInput,"无法核实扩容大小。");
+    if (+input.value===disk.gb) return;
+    if (!enabled(input)) fail("无法匹配原扩容大小。");
+    input.value = String(disk.gb);
+    for (const type of ["input","change","blur"]) input.dispatchEvent(new Event(type,{bubbles:true}));
+    await wait(350);
+  }
+
+  function verify(task,host) {
+    guard(task);
+    const s = task.market, disk = disks(s);
+    if (busy() || dialogs().length || nextChoice(s,host.model)) fail("筛选或页面状态已变化。");
+    const selectedHost = one(offers(s,host.model,disk)?.filter(x=>x.pick.checked) || []);
+    if (!selectedHost || selectedHost.full!==host.full || selectedHost.pick.value!==host.id ||
+        selectedHost.rate!==host.rate) fail("主机、报价或空闲卡数已变化，请核对。");
+    const text = label(document.body);
+    const summary = text.split(/实例规格[:：]/).pop();
+    const spec = one([...summary.matchAll(/GPU型号[:：]?(.+?)[*×](\d+)卡/g)]);
+    if (!spec || gpu(spec[1])!==host.model || +spec[2]!==s.cards) fail("最终实例规格无法核实。");
+    if (s.src) {
+      if (!summary.replaceAll("：",":").includes("以实例:"+s.src.id+"的系统创建新实例")) fail("订单中的系统盘来源不符。");
+    } else if (!correctImage(s) || text.includes("的系统创建新实例")) fail("订单中的镜像不符。");
+    const paid = summary.match(/数据盘免费[\d,]+GB.*?付费([\d,]+)GB/);
+    if ((paid && +paid[1].replace(/,/g,"")!==disk.gb) ||
+        (disk.gb && (!paid || Number(sizeInput()?.value)!==disk.gb)) ||
+        (!disk.gb && controls().some(c=>c.name==="需要扩容" && c.on))) fail("付费扩容与授权不符。");
+    const hour = one([...text.matchAll(/配置费用[:：][￥¥](\d+(?:\.\d+)?)\/(?:小时|时)/g)]);
+    const day = one([...text.matchAll(/日常费用[:：][￥¥](\d+(?:\.\d+)?)\/(?:天|日)/g)]);
+    if (!hour || !(+hour[1]>0) || !day || (disk.gb && !(+day[1]>0)) || (!disk.gb && +day[1])) fail("整机时价或扩容日价无法核实。");
+    const button = one(all(document,"button,[role=button]").filter(b=>label(b)==="创建并开机"));
+    if (!button || !enabled(button)) fail("没有唯一可用的「创建并开机」。");
+    return {button, over:+hour[1]>s.cap || +day[1]>s.daily,
+      text:host.full+" / "+host.model+" × "+s.cards+"卡，"+hour[1]+" 元/时，"+day[1]+" 元/日"};
+  }
+
+  async function run(task) {
+    try {
+      const s = task.market;
+      if (onList()) {
+        ui.detail.textContent = "核对克隆给自己、系统盘和数据盘…";
+        await enterClone(task);
+      }
+      guard(task);
+      const disk = disks(s);
+      ui.id.textContent = s.region + " · " + s.models.join(" / ") + " × " + s.cards + "卡";
+      ui.detail.textContent = (s.dry ? "预演 · " : "自动下单 · ") + "整机上限 " + s.cap + " 元/时";
+      await until(task,()=>!busy() && controls().some(c=>c.model),"未识别普通容器筛选表单。",15000);
+      for (const model of s.models) {
+        if (dialogs().length) fail("请先处理网页弹窗。");
+        if (!await setFilters(task,model)) continue;
+        const rows = await until(task,()=>!busy() && offers(s,model,disk),"未识别空闲 GPU 表格。");
+        for (const candidate of rows) {
+          guard(task);
+          const host = {...candidate,id:candidate.pick.value};
+          if (!host.pick.isConnected || dialogs().length) fail("主机列表已改变，请重新检查。");
+          if (!host.pick.checked) host.pick.click();
+          await wait(500);
+          await until(task,()=>!busy() && host.pick.checked,"网页没有确认所选主机。");
+          if (!s.src) await setImage(task);
+          guard(task);
+          await setDisk(task,disk);
+          await wait(550);
+          await until(task,()=>!busy(),"订单仍在加载。");
+          const quote = verify(task,host);
+          if (quote.over) continue;
+          if (s.dry) return stop(quote.text + "。未提交。核对网页后可勾选正式下单。","预演通过");
+          if (!await send({type:"reserve",key:task.key,source:task.id,host:host.full,text:quote.text})) fail("下单已锁定，或来源、主机已被拉黑。");
+          // No asynchronous gap between this final check and the only submission.
+          const fresh = verify(task,host);
+          if (fresh.over || fresh.text!==quote.text || fresh.button!==quote.button) fail("报价或按钮变化，未点击。请核对并解除下单锁。");
+          fresh.button.click();
+          return stop(quote.text + "。已点击一次，请核对平台回执、计费" + (s.src?"及数据盘复制进度":"") + "。","待核对");
+        }
+      }
+      guard(task);
+      retry();
+      ui.detail.textContent = "当前页无符合规格、余量和限价的主机，等待刷新。";
+    } catch (error) {
+      if (task===getJob()) stop(error.message + " 请核对控制台。");
+    }
+  }
+  return {here,renting,cloning,render,restore,configure,run,showReceipt};
+}

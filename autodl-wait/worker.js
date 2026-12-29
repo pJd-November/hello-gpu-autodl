@@ -19,6 +19,12 @@ async function live(active) {
   }
 }
 
+function cloneDestination(task, url) {
+  const dest = new URL(url);
+  return dest.origin === new URL(task.url).origin && /\/cloneInstance\/?$/.test(dest.pathname) &&
+    dest.searchParams.get("id") === task.id && dest.searchParams.get("copy_data_disk") === "1";
+}
+
 async function handle(message, tab) {
   const {active} = await store.get("active");
   if (message.type === "cudaNotes") {
@@ -40,11 +46,19 @@ async function handle(message, tab) {
     const rules = (await local.get("blocked")).blocked || [];
     if (message.id && /^[\w-]{6,80}$/.test(message.id)) {
       const blocked = rules.filter(rule => rule.id !== message.id);
-      if (!message.remove) blocked.push({id:message.id, reason:String(message.reason).slice(0,100)});
+      if (!message.remove) blocked.push({id:message.id, reason:String(message.reason).slice(0,100), machine:message.machine || ""});
       await local.set({blocked});
       return blocked;
     }
     return rules;
+  }
+  const local = chrome.storage.local;
+  if (message.type === "receipt") return (await local.get("receipt")).receipt || null;
+  if (message.type === "review") {
+    if (await live(active)) return false;
+    if ((await local.get("receipt")).receipt?.key !== message.key) return false;
+    await local.set({receipt:null});
+    return true;
   }
   if (message.type === "claim") {
     if (await live(active)) return false;
@@ -55,7 +69,8 @@ async function handle(message, tab) {
   if (message.type === "take") {
     const {saved, task, end, key} = active;
     if (saved && Date.now() - saved < 30000 && end > Date.now() &&
-        message.reload && task.url === message.url) {
+        ((message.reload && task.url === message.url && !task.transfer) ||
+         (task.transfer && cloneDestination(task, message.url)))) {
       await store.set({active: {tab, key, end}});
       return task;
     }
@@ -63,6 +78,14 @@ async function handle(message, tab) {
     return null;
   }
   if (message.key !== active.key) return false;
+  if (message.type === "reserve") {
+    if (active.end <= Date.now() || (await local.get("receipt")).receipt) return false;
+    const blocked = (await local.get("blocked")).blocked || [];
+    if (blocked.some(item => item.id === message.source || item.machine === message.host)) return false;
+    // Durable before the first billable click, including a crash or lost response.
+    await local.set({receipt:{key:active.key, text:message.text, at:Date.now()}});
+    return true;
+  }
   if (message.type === "desktop") {
     if (!/^[a-f0-9]{24}$/.test(message.code) || !["check","ready"].includes(message.event)) return false;
     const response = await fetch("http://127.0.0.1:47198/task", {

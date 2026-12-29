@@ -173,7 +173,9 @@
     const reason = remove ? "" : prompt("拉黑 " + id + "，可备注原因", "JupyterLab 无法打开");
     if (reason === null) return;
     try {
-      rules = await send({type:"rules", id, remove, reason});
+      const row = findRow(id);
+      const machine = row ? machineName(row) : "";
+      rules = await send({type:"rules", id, remove, reason, machine});
       picks.delete(id);
       ui.badId.value = "";
       poolKey = "";
@@ -200,7 +202,7 @@
     ui.blocked.replaceChildren();
     ui.blackTitle.textContent = "黑名单管理（" + rules.length + "）";
     for (const rule of rules) {
-      entry(ui.blocked, rule.id + " · " + rule.reason, "移除", () => editRule(rule.id, true));
+      entry(ui.blocked, rule.id + (rule.machine ? " · " + rule.machine : "") + " · " + rule.reason, "移除", () => editRule(rule.id, true));
     }
     for (const {id,title,info} of choices) {
       if (!eligible(id, filters())) {
@@ -226,6 +228,18 @@
   ui.deny.onclick = e => { if (e.isTrusted) editRule(selected()); };
   ui.blockId.onclick = e => { if (e.isTrusted) editRule(ui.badId.value.trim()); };
   ui.multi.ontoggle = ui.gpu.oninput = ui.cuda.oninput = ui.compare.onchange = change;
+
+  const market = createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, findRow, instanceId,
+    machineName, specs, stopped, getRules:()=>rules, pageKey, onList, getJob:()=>job, stop, retry});
+  const supported = () => onList() || market.here();
+  const refreshReceipt = () => send({type:"receipt"}).then(market.showReceipt).catch(()=>{});
+  ui.mode.onchange = () => {
+    ui.charge.checked = false;
+    ui.multi.open = false;
+    ui.grace.value = "0";
+    change();
+  };
+  ui.charge.onchange = change;
 
   function updateOptions() {
     if (job || claiming || !ready) return;
@@ -260,6 +274,10 @@
     drawPool(choices);
     ui.single.hidden = ui.deny.hidden = ui.multi.open;
     ui.deny.disabled = !selected() || banned(selected());
+    if (market.render(selected())) {
+      if (!result) detail.textContent = "请保持电脑唤醒、标签页打开。";
+      return;
+    }
     toggle.disabled = !selection().length;
     if (!result) {
       detail.textContent = !manual.hidden && toggle.disabled ? "请核对完整 ID，目标必须在当前页且处于关机状态。" :
@@ -269,7 +287,7 @@
   }
   function change() {
     result = false;
-    ui.status.textContent = "选择实例";
+    ui.status.textContent = ui.mode.value==="wait" ? "选择实例" : "配置任务";
     updateOptions();
   }
   target.onchange = manual.oninput = ui.interval.onchange = change;
@@ -280,6 +298,10 @@
     next = 0;
     result = true;
     if (job) {
+      if (job.market) {
+        market.restore(job.market);
+        refreshReceipt();
+      }
       ui.interval.value = String((job.interval || 45000)/1000);
       ui.limit.value = String(job.minutes || 60);
     }
@@ -293,6 +315,7 @@
     detail.textContent = reason;
     document.title = "【" + status + "】" + reason;
     updateOptions();
+    if (!ui.market.hidden) ui.detail.scrollIntoView({block:"center"});
   }
 
   function tick() {
@@ -306,7 +329,7 @@
 
   function valid() {
     if (!job) return false;
-    if (pageKey() !== job.url || Date.now() >= job.end) {
+    if ((pageKey() !== job.url && !(job.transfer && market.cloning())) || Date.now() >= job.end) {
       stop("页面已切换或等待到期，已停止。请核对实例状态。");
       return false;
     }
@@ -321,6 +344,7 @@
   }
 
   function retry(shortageBox = null) {
+    if (job.market && onList()) job.shortageSeen = true;
     const interval = job.interval || 45000;
     next = Date.now() + interval;
     detail.textContent = shortageBox ? "缺卡提示会在刷新时关闭，无需点击弹窗。" : "GPU 暂不可用，保留此标签页即可。";
@@ -421,6 +445,7 @@
       const row = findRow(id);
       return row && activeState.test(label(row.cells[1]));
     })) return stop("候选中已有实例启动，已停止其他开机操作。请检查控制台。");
+    if (job.market && !onList()) return market.run(job);
     const pool = job.ids.filter(id => eligible(id,job.rule));
     const candidates = pool.slice((job.round-1)%pool.length).concat(pool.slice(0,(job.round-1)%pool.length));
     const available = candidates.find(id => {
@@ -442,9 +467,15 @@
     if (!stopped(state)) {
       return stop("实例状态不符合开机条件，已停止。请核对控制台。");
     }
+    if (job.market && (job.market.dry || !job.market.grace ||
+        (job.shortageSeen && Date.now() >= job.switchAt))) return market.run(job);
     const actions = all(row.cells[row.cells.length - 1], buttons).filter(el => startLabel.test(label(el)));
     if (actions.length > 1) return stop("开机按钮不唯一，请手动核对。");
-    if (shortage.test(state + label(row.cells[2])) || (actions.length && !enabled(actions[0]))) return retry();
+    if (shortage.test(state + label(row.cells[2])) || /GPU空闲\/总量[:：]?0\//i.test(label(row))) return retry();
+    if (actions.length && !enabled(actions[0])) {
+      if (job.market) return stop("原机按钮不可用且未明确缺卡，未转克隆。请先核对，或选择直接找新主机。");
+      return retry();
+    }
     if (!actions.length) return stop("未识别开机按钮，请手动检查页面。");
     detail.textContent = "已点击开机，正在核对结果。";
     actions[0].click();
@@ -453,11 +484,16 @@
 
 
   function begin(task) {
+    if (task.transfer) {
+      task.url = pageKey();
+      task.transfer = false;
+    }
     job = task;
+    if (task.market) market.restore(task.market);
     ui.foldPanel(false);
     ui.setup.hidden = true;
     ui.progress.hidden = false;
-    ui.id.textContent = display(task.id);
+    ui.id.textContent = task.id ? display(task.id) : "核对新机配置…";
     toggle.disabled = false;
     toggle.textContent = "停止等待";
     toggle.classList.add("stop");
@@ -469,34 +505,50 @@
 
   function syncPage() {
     if (job && valid()) tick();
-    ui.host.style.display = onList() ? "block" : "none";
-    if (onList() && !job) updateOptions();
+    ui.host.style.display = supported() ? "block" : "none";
+    if (supported() && !job) updateOptions();
   }
 
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === "busy") respond(job?.key ?? null);
     if (message.type === "show") {
-      if (onList()) ui.foldPanel(false);
-      respond(onList());
+      if (supported()) ui.foldPanel(false);
+      respond(supported());
     }
   });
 
   toggle.onclick = async event => {
     if (!event.isTrusted || !ready || claiming) return;
     if (job) return stop("已停止等待。已提交的开机请求请到控制台核对。");
-    const ids = selection();
+    if (!supported()) return;
+    if (ui.mode.value === "rent" && onList()) {
+      location.assign("/create");
+      return;
+    }
+    let spec;
+    if (ui.mode.value !== "wait") {
+      try { spec = market.configure(selected()); }
+      catch (e) { return stop(e.message); }
+      if (!spec) return;
+    }
+    const ids = spec ? (spec.src ? [spec.src.id] : []) : selection();
     const id = ids[0];
-    const code = ui.code.value.trim();
+    const code = spec ? "" : ui.code.value.trim();
     if (code && !/^[a-f0-9]{24}$/.test(code)) return stop("请粘贴完整桌面配对码，或清空以仅等卡。");
-    if (!onList() || !ids.length) {
+    if (!spec && (!onList() || !ids.length)) {
       return stop("实例已变化，请重新选择。");
     }
     const url = pageKey();
     const minutes = Number(ui.limit.value);
     const interval = delayMs();
     const summary = ids.map(item => display(item) + "  [" + item + "]").join("\n");
-    if (!confirm("只尝试开一台：\n" + summary + (code ? "\n已配对时将执行桌面训练及所选关机策略。" : "\n仅开机，不自动关机。") + "\n请核对价格，开机后按平台计费。\n最长等待 " + duration(minutes) + "，缺卡时每 " + interval/1000 + " 秒刷新一次。")) return;
+    if (!spec && !confirm("只尝试开一台：\n" + summary + (code ? "\n已配对时将执行桌面训练及所选关机策略。" : "\n仅开机，不自动关机。") + "\n请核对价格，开机后按平台计费。\n最长等待 " + duration(minutes) + "，缺卡时每 " + interval/1000 + " 秒刷新一次。")) return;
     const task = {id, ids, code, minutes, interval, rule:ui.multi.open ? filters() : {}, url, end: Date.now() + minutes * 60000, round:1, key:crypto.randomUUID()};
+    if (spec) {
+      task.market = spec;
+      task.rule = {};
+      task.switchAt = Date.now()+spec.grace*60000;
+    }
     claiming = true;
     toggle.disabled = true;
     try {
@@ -518,6 +570,7 @@
     if (event.persisted && job) stop("页面已离开，等卡已停止。");
   });
   chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === "local" && changes.receipt) market.showReceipt(changes.receipt.newValue);
     if (area === "local" && changes.cudaNotes) {
       notes = changes.cudaNotes.newValue || [];
       updateOptions();
@@ -528,12 +581,13 @@
       updateOptions();
     }
   });
+  refreshReceipt();
   Promise.all([send({type:"rules"}), send({type:"cudaNotes"}), send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
     url:pageKey()})]).then(([saved, cudaNotes, task]) => {
     notes = cudaNotes;
     rules = saved;
     ready = true;
-    if (task && onList()) begin(task);
+    if (task && supported()) begin(task);
     else syncPage();
   }).catch(() => stop("扩展连接失败，请刷新页面。"));
 })();

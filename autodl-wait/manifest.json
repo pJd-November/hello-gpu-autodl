@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Hello GPU · AutoDL 等卡与训练",
-  "version": "2.0.1",
-  "description": "按 GPU 和 CUDA 筛选已有实例，跳过黑名单，只开一台。可配对 Windows 客户端提交训练、校验回传。",
+  "version": "2.1.0",
+  "description": "原实例等卡、同区双盘克隆或按量租新卡。可预演、限价、排除主机，已有实例可配对 Windows 训练工作台。",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*"],
@@ -10,7 +10,9 @@
   "action": { "default_title": "打开 AutoDL 实例列表或返回等卡页面" },
   "background": { "service_worker": "worker.js" },
   "content_scripts": [{
-    "matches": ["https://www.autodl.com/console/*", "https://autodl.com/console/*"],
-    "js": ["panel.js", "wait.js"]
+    "matches": ["https://www.autodl.com/console/*", "https://autodl.com/console/*",
+      "https://www.autodl.com/create*", "https://autodl.com/create*",
+      "https://www.autodl.com/cloneInstance*", "https://autodl.com/cloneInstance*"],
+    "js": ["panel.js", "market.js", "wait.js"]
   }]
 }

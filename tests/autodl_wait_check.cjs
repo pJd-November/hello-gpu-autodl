@@ -38,7 +38,7 @@ async function run() {
       action:{onClicked:{addListener(){}}}
     };
     const signals = [];
-    vm.runInNewContext(read("worker.js"), {chrome:api,AbortSignal, fetch:async (url,req)=>{
+    vm.runInNewContext(read("worker.js"), {chrome:api,URL,AbortSignal, fetch:async (url,req)=>{
       assert.equal(url,"http://127.0.0.1:47198/task");
       signals.push(JSON.parse(req.body).event);
       return {status:204};
@@ -75,6 +75,11 @@ async function run() {
         path:path.join(__dirname, "..", "docs", name + ".png")
       });
     };
+    if (process.argv.includes("--market")) {
+      await require("./market_cases.cjs")({ctx,p,open,shot,id,row,toggle,out,url,local});
+      console.log("PASS",channel,b.version(),"offline clone + rental, quote and submission guards");
+      return;
+    }
     await open(row(id)+row(id)); assert(await toggle.isDisabled());
     await open(row(id, "运行中")); assert(await toggle.isDisabled());
     await open(row(id, "关机中")); assert(await toggle.isDisabled());
