@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hello GPU · 安装和使用</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fd;color:#19294a;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:860px;padding:36px 20px 64px;margin:auto}header{display:flex;align-items:center;gap:14px}
+h1,h2,p{margin:0}h1{font-size:26px}h2{font-size:20px;margin-bottom:12px}header p,small{color:#485a78}
+section{padding:23px 26px;background:white;border:1px solid #d5dff1;margin:20px 0;border-radius:18px}
+b,a{color:#1949ba}a{text-underline-offset:3px}button,.link{font:inherit;cursor:pointer;background:#2455d8;color:white;border:0;border-radius:9px;padding:8px 14px;text-decoration:none;display:inline-block}
+code{font:600 15px/1.6 Consolas,monospace;color:#173777;background:#eef4ff;padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}
+.row{display:flex;align-items:center;gap:12px;margin:12px 0;flex-wrap:wrap}.row strong{width:75px}.row button{margin-left:auto}
+ol{padding-left:24px}li{margin:7px 0}.note{color:#7e4215;background:#fff5e7;padding:12px 16px;border-radius:10px;margin:12px 0}
+.shots{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-top:20px}.shots img{width:min(100%,330px);height:auto}
+summary{cursor:pointer;font-weight:600}details{margin-top:12px}details p{margin-top:6px}
+@media(max-width:540px){section{padding:16px}.row button{margin-left:0}h1{font-size:20px}}
+</style>
+<main>
+<header><img src="autodl-wait/icons/128.png" width="54" height="54" alt=""><div><h1>Hello GPU 安装指南</h1><p>适用于电脑上的 Edge 和 Chrome · AutoDL 普通容器实例</p></div></header>
+<section>
+<h2>1　打开扩展管理页</h2>
+<p>先完整解压 ZIP，把整个文件夹放到长期保留的位置。选你正在用的浏览器，复制地址到地址栏，按回车。</p>
+<div class="row"><strong>Edge</strong><code>edge://extensions/</code><button>复制 Edge 地址</button></div>
+<div class="row"><strong>Chrome</strong><code>chrome://extensions/</code><button>复制 Chrome 地址</button></div>
+<small>如果按钮无法复制，请手动选中对应的地址复制。</small>
+</section>
+<section>
+<h2>2　加载扩展</h2>
+<ol>
+<li>在扩展管理页打开 <b>开发人员模式</b> 或 <b>开发者模式</b>。</li>
+<li>点击 <b>加载解压缩的扩展</b> 或 <b>加载已解压的扩展程序</b>。</li>
+<li>选中和本指南放在一起的 <code>autodl-wait</code> 文件夹，点击“选择文件夹”。里面应当有 <code>manifest.json</code>。</li>
+<li>看到 <b>Hello GPU · AutoDL 等卡助手</b> 就装好了。已经打开的 AutoDL 页面要刷新一次。</li>
+</ol>
+<p>如果旧版扩展还在，先停用旧版。两个浏览器都要用时分别安装，同一时间只用一个浏览器等卡。</p>
+</section>
+<section>
+<h2>3　选中原实例并开始等卡</h2>
+<a class="link" href="https://www.autodl.com/console/instance/list" target="_blank" rel="noopener noreferrer">打开 AutoDL 实例列表 ↗</a>
+<ol>
+<li>在装好扩展的浏览器中登录 AutoDL，进入普通容器实例列表。让目标实例显示在刷新后仍能看到的第一页。</li>
+<li>在右下角确认完整实例 ID 和 GPU。只有一台符合条件时会自动选中，多台时点击下拉框选择。先核对控制台价格。</li>
+<li>选择最长等待时间，点击 <b>开始等卡</b>，阅读计费提示后确认。有卡时可能立即开机。缺卡时每 45 秒刷新，浏览器后台限速可能延迟刷新。</li>
+<li>保持电脑唤醒，保留此标签页。要退出时点 <b>停止等待</b>。点面板右上角的减号只会收起面板。点浏览器工具栏中的扩展图标可返回任务页。</li>
+</ol>
+<p class="note">最长等待时间只限制重试。开机后会按平台价格持续计费，扩展不自动关机。停止等待无法撤销已提交的开机请求。请到控制台核对结果，用完自行关机。</p>
+<div class="shots"><img src="docs/choose.png" alt="选择原实例及等待时长"><img src="docs/waiting.png" alt="倒计时与停止等待按钮"></div>
+<small>示例截图使用模拟实例，实际 ID 和时间以你的页面为准。</small>
+</section>
+<section><h2>常见问题</h2>
+<details><summary>看不到面板或没有可选实例</summary><p>检查是否启用了扩展并允许其访问 AutoDL，刷新普通容器实例列表。运行中、重复 ID、截断 ID 和无法识别的页面布局都可能导致实例不可选。手动输入完整 ID 也需要当前页能唯一识别这台机器。</p></details>
+<details><summary>提示需要人工处理</summary><p>请核对平台弹窗、实例状态和价格。验证、限流、结果不明或确认框缺少目标 ID 时会停止。先确认没有开机或提交成功，再决定是否重新开始。</p></details>
+<details><summary>更新或卸载</summary><p>先停止等待。更新时用新版 autodl-wait 替换原文件夹内容，在扩展管理页点重新加载，再刷新实例列表。卸载时在管理页移除扩展即可。切换到新路径时，请移除旧版后重新加载。</p></details>
+</section>
+<small>非官方工具。只尝试启动选中的原实例，不克隆、不租新机。请遵守平台规则。<a href="https://www.autodl.com/docs/price/">查看计费说明</a></small>
+</main>
+<script>
+for (const button of document.querySelectorAll("button")) {
+  const original = button.textContent;
+  button.onclick = async () => {
+    const code = button.previousElementSibling;
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      button.textContent = "已复制，粘贴到地址栏";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      button.textContent = "已选中，请手动复制";
+    }
+    setTimeout(() => button.textContent = original, 3000);
+  };
+}
+</script>
+</html>
