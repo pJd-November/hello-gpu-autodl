@@ -13,47 +13,71 @@ code{font:600 15px/1.6 Consolas,monospace;color:#173777;background:#eef4ff;paddi
 .row{display:flex;align-items:center;gap:12px;margin:12px 0;flex-wrap:wrap}.row strong{width:75px}.row button{margin-left:auto}
 ol{padding-left:24px}li{margin:7px 0}.note{color:#7e4215;background:#fff5e7;padding:12px 16px;border-radius:10px;margin:12px 0}
 .shots{display:flex;align-items:flex-start;gap:20px;flex-wrap:wrap;margin-top:20px}.shots img{width:min(100%,330px);height:auto}
-summary{cursor:pointer;font-weight:600}details{margin-top:12px}details p{margin-top:6px}
+a{overflow-wrap:anywhere} button{font-size:15px} nav{display:flex;flex-wrap:wrap;gap:14px;margin-top:14px} summary{cursor:pointer;font-weight:600}details{margin-top:12px}details p{margin-top:6px}
 @media(max-width:540px){section{padding:16px}.row button{margin-left:0}h1{font-size:20px}}
 </style>
 <main>
-<header><img src="autodl-wait/icons/128.png" width="54" height="54" alt=""><div><h1>Hello GPU 安装指南</h1><p>适用于电脑上的 Edge 和 Chrome · AutoDL 普通容器实例</p></div></header>
+<header><img src="autodl-wait/icons/128.png" width="54" height="54" alt=""><div><h1>Hello GPU 2.0　安装与使用</h1><p>Windows 64 位免安装工作台 · Edge / Chrome 等卡扩展</p></div></header>
 <section>
-<h2>1　打开扩展管理页</h2>
-<p>先完整解压 ZIP，把整个文件夹放到长期保留的位置。选你正在用的浏览器，复制地址到地址栏，按回车。</p>
+<h2>先选一种用法</h2>
+<p>把整个 ZIP 解压到长期保留的位置。不要单独移动 HelloGPU.exe 或删除 _internal。电脑端不用配置 Python、SSH 或 Node.js。</p>
+<nav><a href="#browser">只想等卡</a><a href="#desktop">已有开机实例，直接训练</a><a href="#pair">等卡后自动训练</a><a href="#recover">中断后恢复</a></nav>
+<p class="note">自动关机默认关闭。等卡截止只停止重试。开机后可能持续计费，使用前先核对控制台报价和实例状态。</p>
+</section>
+<section id="browser">
+<h2>1　安装浏览器扩展</h2>
+<p>在使用的浏览器中将对应地址粘贴到地址栏，按回车。</p>
 <div class="row"><strong>Edge</strong><code>edge://extensions/</code><button>复制 Edge 地址</button></div>
 <div class="row"><strong>Chrome</strong><code>chrome://extensions/</code><button>复制 Chrome 地址</button></div>
-<small>如果按钮无法复制，请手动选中对应的地址复制。</small>
-</section>
-<section>
-<h2>2　加载扩展</h2>
 <ol>
-<li>在扩展管理页打开 <b>开发人员模式</b> 或 <b>开发者模式</b>。</li>
-<li>点击 <b>加载解压缩的扩展</b> 或 <b>加载已解压的扩展程序</b>。</li>
-<li>选中和本指南放在一起的 <code>autodl-wait</code> 文件夹，点击“选择文件夹”。里面应当有 <code>manifest.json</code>。</li>
-<li>看到 <b>Hello GPU · AutoDL 等卡助手</b> 就装好了。已经打开的 AutoDL 页面要刷新一次。</li>
+<li>打开 <b>开发人员模式</b> 或 <b>开发者模式</b>，点 <b>加载解压缩的扩展</b>。</li>
+<li>选与本指南同级的 <code>autodl-wait</code> 文件夹。里面应有 <code>manifest.json</code>。升级请先停止并停用旧版。</li>
+<li>登录 AutoDL，刷新普通容器实例列表。右下角显示蓝色 Hello GPU 面板。</li>
 </ol>
-<p>如果旧版扩展还在，先停用旧版。两个浏览器都要用时分别安装，同一时间只用一个浏览器等卡。</p>
-</section>
-<section>
-<h2>3　选中原实例并开始等卡</h2>
 <a class="link" href="https://www.autodl.com/console/instance/list" target="_blank" rel="noopener noreferrer">打开 AutoDL 实例列表 ↗</a>
+</section>
+<section>
+<h2>2　选一台或多台，排除故障机器</h2>
+<p>单台直接选 ID。多台请展开 <b>多台候选</b>，输入显卡型号（如 3090,4090D）、选择 CUDA 下限或精确版本，勾选可接受的实例。收起会切回单台。只尝试开其中一台，限定版本时跳过 CUDA 未知的机器。</p>
+<div class="shots"><img src="docs/choose.png" alt="单台选择"><img src="docs/pool.png" alt="挑选多个 GPU 型号、CUDA 版本及黑名单"></div>
+<small>模拟实例示例。CUDA 是控制台显示的规格，可能是驱动支持上限。请自行确认训练环境兼容。</small>
+<p class="note">遇到 JupyterLab 无法打开的实例，点“拉黑”并备注原因。正在运行的实例可在“黑名单管理”中粘贴完整 ID 添加。当前浏览器会记住，手填和刷新也会跳过。要恢复使用请从黑名单中移除。</p>
+<p>只想开机时留空配对码，检查报价后点击 <b>开始等卡</b>。如果还想自动训练，先完成下面的配置。目标须在当前页且刷新后仍可见。缺卡时每 45 秒重试。请保持电脑唤醒、标签页打开。</p>
+</section>
+<section id="desktop">
+<h2>3　双击 HelloGPU.exe，先试一次文件回传</h2>
+<p>第一次请用自己已开机、有 GPU 的实例。云端需要已有项目和训练环境，提供 Bash、Python 3.8+、SSH、SFTP 和 nvidia-smi。</p>
 <ol>
-<li>在装好扩展的浏览器中登录 AutoDL，进入普通容器实例列表。让目标实例显示在刷新后仍能看到的第一页。</li>
-<li>在右下角确认完整实例 ID 和 GPU。只有一台符合条件时会自动选中，多台时点击下拉框选择。先核对控制台价格。</li>
-<li>选择最长等待时间，点击 <b>开始等卡</b>，阅读计费提示后确认。有卡时可能立即开机。缺卡时每 45 秒刷新，浏览器后台限速可能延迟刷新。</li>
-<li>保持电脑唤醒，保留此标签页。要退出时点 <b>停止等待</b>。点面板右上角的减号只会收起面板。点浏览器工具栏中的扩展图标可返回任务页。</li>
+<li>在左上角填完整实例 ID。将 AutoDL 的 SSH 登录指令整行粘贴到 <b>SSH 指令</b>，再填密码或选自己的私钥。点 <b>测试连接</b>。首次请从可信渠道核对 SSH 指纹。登录密码不会写入硬盘。</li>
+<li>填云端项目绝对路径，例如 <code>/root/autodl-tmp/project</code>。目录必须已存在。点击 <b>填入回传示例</b>，选择本地下载位置。</li>
+<li>点 <b>已开机，直接训练</b>。示例会在云端写一份测试文件，实际使用机器会计费。点 <b>打开下载目录</b>，应看到本次目录中的 <code>results/check.txt</code>、<code>train.log</code> 和 <code>verified.json</code>。</li>
 </ol>
-<p class="note">最长等待时间只限制重试。开机后会按平台价格持续计费，扩展不自动关机。停止等待无法撤销已提交的开机请求。请到控制台核对结果，用完自行关机。</p>
-<div class="shots"><img src="docs/choose.png" alt="选择原实例及等待时长"><img src="docs/waiting.png" alt="倒计时与停止等待按钮"></div>
-<small>示例截图使用模拟实例，实际 ID 和时间以你的页面为准。</small>
+<h2>换成自己的训练任务</h2>
+<p>填写自己平时在项目目录运行的前台命令，例如 <code>python -u train.py --epochs 30</code>。需要指定环境时使用解释器完整路径。不要用 nohup、后台符号 &amp;、tmux 或在脚本里关机。</p>
+<ol>
+<li><b>结果子目录</b> 填脚本实际写入的目录，如 <code>runs</code>。工作台会收集该目录里本次新增或变化的普通文件。它不会修改训练参数。请选择实验独用的目录，不要放软链接。</li>
+<li><b>必需文件</b> 例如 <code>*best.pt,*.csv</code>，每个条件都要匹配非空结果。留空时只要求有一份非空变化文件。请按真实文件名设置，防止只生成指标、没生成权重也通过。</li>
+<li>可以点 <b>保存任务模板</b> 记住命令，模板明文保存在本机，勿包含密钥。单机运行可直接点 <b>已开机，直接训练</b>。</li>
+</ol>
 </section>
-<section><h2>常见问题</h2>
-<details><summary>看不到面板或没有可选实例</summary><p>检查是否启用了扩展并允许其访问 AutoDL，刷新普通容器实例列表。运行中、重复 ID、截断 ID 和无法识别的页面布局都可能导致实例不可选。手动输入完整 ID 也需要当前页能唯一识别这台机器。</p></details>
-<details><summary>提示需要人工处理</summary><p>请核对平台弹窗、实例状态和价格。验证、限流、结果不明或确认框缺少目标 ID 时会停止。先确认没有开机或提交成功，再决定是否重新开始。</p></details>
-<details><summary>更新或卸载</summary><p>先停止等待。更新时用新版 autodl-wait 替换原文件夹内容，在扩展管理页点重新加载，再刷新实例列表。卸载时在管理页移除扩展即可。切换到新路径时，请移除旧版后重新加载。</p></details>
+<section id="pair">
+<h2>4　等到卡后自动开始训练</h2>
+<ol>
+<li>先按第 3 步把每台候选的 ID 和对应的 SSH 登录指令测试成功。首次登记需要开机。以后在下拉框选已登记的 ID，填密码或指定私钥，点 <b>加入候选</b>。每台重复一次，确认右侧名单。</li>
+<li>每台机器要有相同项目路径、数据和环境。确认本次命令、结果目录和是否勾选自动关机。点 <b>配对等卡</b>，确认后点 <b>复制配对码</b>。配对码最多有效 130 分钟。</li>
+<li>在同一台电脑的浏览器里选择已登记且已关机的实例。展开 <b>连接桌面端训练</b>，粘贴配对码，核对 ID 和价格后点击 <b>开始等卡</b>。配对时只通过本机端口 47198 传递一次性码、事件和 ID。</li>
+<li>若弹窗只显示价格，请人工核对。助手会观察目标行最多 90 秒。出现开机中或运行中后，桌面端等待 SSH 和 GPU 就绪，最多等 15 分钟。请留意是否已开始训练。</li>
+</ol>
+<p class="note">只有本次勾选了自动关机、命令成功、所需结果和日志校验通过后才会开始 10 秒倒计时。若发现其他 GPU 计算进程或任务记录变化则不关机。仅在独占实例上使用。请到控制台确认已停止计费。</p>
 </section>
-<small>非官方工具。只尝试启动选中的原实例，不克隆、不租新机。请遵守平台规则。<a href="https://www.autodl.com/docs/price/">查看计费说明</a></small>
+<section id="recover">
+<h2>5　断网、故障和停止</h2>
+<details open><summary>如何补传文件？</summary><p>短时中断会重连并尝试续传。重新打开工作台后，选择原 SSH 连接、输入密码，点 <b>恢复回传</b> 并打开本次下载目录中的 <code>job.json</code>。手动恢复不重复训练，不自动关机。请保留原实例、输出和云端任务记录。</p></details>
+<details open><summary>怎样停止？</summary><p>浏览器“停止等待”和桌面端“停止跟踪”分别操作。前者不撤销已提交的开机，后者不终止云端训练。断网、退出、训练失败和校验失败时，无法保证自动关机，请手动检查计费。</p></details>
+<details><summary>为什么候选或桌面配对不成功？</summary><p>检查是否使用普通容器列表、目标在第一页、ID 未被拉黑、CUDA 标注可见、客户端处于等待配对状态。更换候选集合时先停止两端，重新配对。页面改版、验证码和未知提示都可能中断流程。</p></details>
+<details><summary>哪些操作不包含在 v2.0 中？</summary><p>不自动新租、克隆或释放机器，不提供费用上限或断网强制关机。黑名单按实例 ID 存在当前浏览器，不会拦截手动 SSH 直连。请勿同时在不同浏览器为同一实例等卡。</p></details>
+</section>
+<small>非官方工具。请遵守平台使用规则。<a href="https://github.com/pJd-November/hello-gpu-autodl">完整使用说明与测试范围</a> · <a href="https://www.autodl.com/docs/price/">计费说明</a></small>
 </main>
 <script>
 for (const button of document.querySelectorAll("button")) {

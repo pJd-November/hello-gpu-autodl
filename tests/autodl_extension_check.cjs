@@ -14,7 +14,9 @@ const url = "https://www.autodl.com/console/instance/list";
     const page = ctx.pages()[0];
     page.setDefaultTimeout(5000);
     let count = 0;
+    ctx.on("requestfailed", r => {if (r.url().includes("127.0.0.1")) console.log(r.failure());});
     await ctx.route("**/*", route => {
+      if (process.env.HELLO_TEST_CODE && route.request().url() === "http://127.0.0.1:47198/task") return route.continue();
       if (route.request().url() !== url) return route.abort();
       const action = ++count === 1 ?
         'document.body.insertAdjacentHTML("beforeend",\'<div class="el-message-box">空闲GPU不足，是否无卡开机？<button onclick="window.clicks++">确定</button></div>\')' :
@@ -29,11 +31,18 @@ const url = "https://www.autodl.com/console/instance/list";
     await page.waitForSelector("#hello-gpu");
     await page.waitForTimeout(600);
     console.log(channel, ctx.browser().version(), "workers", ctx.serviceWorkers().length);
-    // Closed shadow tree. Tab through fold button, target, duration and start.
-    for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+    // Closed shadow tree. Fold, block, target, candidates, blacklist, pairing.
+    for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+    if (process.env.HELLO_TEST_CODE) {
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await page.keyboard.type(process.env.HELLO_TEST_CODE);
+    }
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1200);
-    assert.equal(await page.evaluate(() => window.clicks), 1);
+    if (await page.evaluate(() => window.clicks) !== 1) throw new Error("No first click: "+await page.title());
     assert.equal(await ctx.serviceWorkers()[0].evaluate(async () =>
       Boolean((await chrome.storage.session.get("active")).active)), true);
     await page.waitForEvent("load", {timeout:53000});

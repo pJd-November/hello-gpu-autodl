@@ -21,6 +21,17 @@ async function live(active) {
 
 async function handle(message, tab) {
   const {active} = await store.get("active");
+  if (message.type === "rules") {
+    const local = chrome.storage.local;
+    const rules = (await local.get("blocked")).blocked || [];
+    if (message.id && /^[\w-]{6,80}$/.test(message.id)) {
+      const blocked = rules.filter(rule => rule.id !== message.id);
+      if (!message.remove) blocked.push({id:message.id, reason:String(message.reason).slice(0,100)});
+      await local.set({blocked});
+      return blocked;
+    }
+    return rules;
+  }
   if (message.type === "claim") {
     if (await live(active)) return false;
     await store.set({active: {tab, key: message.key, end: message.end}});
@@ -38,6 +49,15 @@ async function handle(message, tab) {
     return null;
   }
   if (message.key !== active.key) return false;
+  if (message.type === "desktop") {
+    if (!/^[a-f0-9]{24}$/.test(message.code) || !["check","ready"].includes(message.event)) return false;
+    const response = await fetch("http://127.0.0.1:47198/task", {
+      method:"POST", redirect:"error", credentials:"omit", signal:AbortSignal.timeout(4500),
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({code:message.code, event:message.event, ids:message.ids})
+    });
+    return response.status === 204;
+  }
   if (message.type === "save") {
     await store.set({active: {...active, task: message.task, saved: Date.now()}});
     return true;

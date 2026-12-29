@@ -70,15 +70,107 @@
     return target.value === "!" ? manual.value.trim() : target.value;
   }
 
+
+  let rules = [], poolKey = "";
+  const picks = new Set();
+  const banned = id => rules.some(r => r.id === id);
+  function filters() {
+    return {gpu:ui.gpu.value.trim(), cuda:ui.cuda.value.trim(), compare:ui.compare.value};
+  }
+  function specs(row) {
+    const spec = row.cells[2].innerText.trim();
+    const cuda = row.innerText.match(/\bCUDA(?:\s*(?:版本|上限|version))?\s*[:：=≤≥v]*\s*(\d+\.\d+)(?![\d.])/i);
+    return {model:spec.split(/\n|CUDA/i)[0].trim().slice(0, 60), cuda:cuda?.[1] || ""};
+  }
+  function fits(row, rule) {
+    const {model, cuda} = specs(row);
+    if (rule.gpu) {
+      const compact = s => s.toUpperCase().replace(/\s+/g, "");
+      const names = rule.gpu.split(/[,，]/).map(compact).filter(Boolean);
+      const text = compact(model).replace(/^(?:NVIDIA)?(?:GEFORCE)?(?:RTX|GTX)?/, "");
+      if (!names.some(n => {
+        const name = n.replace(/^(?:NVIDIA)?(?:GEFORCE)?(?:RTX|GTX)?/, "");
+        return name && text.startsWith(name) && !/[A-Z0-9]/.test(text.charAt(name.length));
+      })) return false;
+    }
+    if (!rule.cuda) return true;
+    if (!cuda || !/^\d{1,2}\.\d{1,2}$/.test(rule.cuda)) return false;
+    const version = s => Number(s.split(".")[0]) * 1000 + Number(s.split(".")[1]);
+    return rule.compare === "eq" ? version(cuda) === version(rule.cuda) : version(cuda) >= version(rule.cuda);
+  }
+  function eligible(id, rule) {
+    const row = findRow(id);
+    return row && !banned(id) && stopped(label(row.cells[1])) && fits(row, rule);
+  }
+  function selection() {
+    return ui.multi.open ? [...picks].filter(id => eligible(id, filters())) :
+      (eligible(selected(), {}) ? [selected()] : []);
+  }
+  async function editRule(id, remove=false) {
+    if (!idFormat.test(id)) return alert("请输入完整实例 ID");
+    const reason = remove ? "" : prompt("拉黑 " + id + "，可备注原因", "JupyterLab 无法打开");
+    if (reason === null) return;
+    try {
+      rules = await send({type:"rules", id, remove, reason});
+      picks.delete(id);
+      ui.badId.value = "";
+      poolKey = "";
+      change();
+    } catch { alert("保存失败，请检查扩展状态。"); }
+  }
+  function entry(parent, text, button, action) {
+    const line = document.createElement("div");
+    line.className = "pick";
+    const caption = document.createElement("label");
+    caption.textContent = text;
+    const btn = document.createElement("button");
+    btn.textContent = button;
+    btn.onclick = e => { if (e.isTrusted) action(); };
+    line.append(caption, btn);
+    parent.append(line);
+    return caption;
+  }
+  function drawPool(choices) {
+    const key = JSON.stringify([choices, rules, filters()]);
+    if (key === poolKey) return;
+    poolKey = key;
+    ui.pool.replaceChildren();
+    ui.blocked.replaceChildren();
+    ui.blackTitle.textContent = "黑名单管理（" + rules.length + "）";
+    for (const rule of rules) {
+      entry(ui.blocked, rule.id + " · " + rule.reason, "移除", () => editRule(rule.id, true));
+    }
+    for (const {id,title} of choices) {
+      if (!eligible(id, filters())) {
+        picks.delete(id);
+        continue;
+      }
+      const caption = entry(ui.pool, title, "拉黑", () => editRule(id));
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = picks.has(id);
+      box.onchange = () => {
+        if (box.checked) picks.add(id);
+        else picks.delete(id);
+        change();
+      };
+      caption.prepend(box);
+    }
+    if (!ui.pool.children.length) ui.pool.textContent = "没有符合条件的关机实例。限定 CUDA 时跳过未知版本。";
+  }
+  ui.deny.onclick = e => { if (e.isTrusted) editRule(selected()); };
+  ui.blockId.onclick = e => { if (e.isTrusted) editRule(ui.badId.value.trim()); };
+  ui.multi.ontoggle = ui.gpu.oninput = ui.cuda.oninput = ui.compare.onchange = change;
+
   function updateOptions() {
     if (job || claiming || !ready) return;
     const list = rows();
     const ids = list.map(instanceId);
     const choices = list.flatMap((row, i) => {
       const id = ids[i];
-      if (!id || ids.indexOf(id) !== ids.lastIndexOf(id) || !stopped(label(row.cells[1]))) return [];
-      const spec = row.cells[2].innerText.trim().split("\n")[0].slice(0, 24);
-      return [{id, title: id + (spec ? " · " + spec : "")}];
+      if (!id || banned(id) || ids.indexOf(id) !== ids.lastIndexOf(id) || !stopped(label(row.cells[1]))) return [];
+      const {model, cuda} = specs(row);
+      return [{id, title:id + " · " + model + " · CUDA " + (cuda || "未知")}];
     });
     const signature = JSON.stringify(choices);
     if (lastOptions !== signature) {
@@ -92,8 +184,10 @@
       lastOptions = signature;
     }
     manual.hidden = target.value !== "!";
-    const row = findRow(selected());
-    toggle.disabled = !row || !stopped(label(row.cells[1]));
+    drawPool(choices);
+    ui.single.hidden = ui.deny.hidden = ui.multi.open;
+    ui.deny.disabled = !selected() || banned(selected());
+    toggle.disabled = !selection().length;
     if (!result) {
       detail.textContent = !manual.hidden && toggle.disabled ? "请核对完整 ID，目标必须在当前页且处于关机状态。" :
         !choices.length ? "请打开普通容器实例列表，检查关机状态及分页。" :
@@ -171,11 +265,37 @@
   }
 
   // Only retry an explicit capacity failure. An ambiguous submission may already be billable.
+  async function reportReady(state) {
+    const current = job;
+    let reason = current.id + " 已停止重试，请核对状态和计费。";
+    if (current.code) {
+      try {
+        if (/无卡/.test(state) || banned(current.id) || !await send({type:"desktop", key:current.key,
+            code:current.code, event:"ready", ids:[current.id]})) throw new Error();
+        reason = current.id + " 已通知桌面端。请核对训练及计费。";
+      } catch { reason = "开机已触发，桌面端未确认。请立即检查训练和计费。"; }
+    }
+    if (job === current) stop(reason, state.match(activeState)[0]);
+  }
+
+  // A tariff-only dialog must be confirmed by the human. Only observe the same row.
+  function followManual(until) {
+    const row = findRow(job.id);
+    if (!row || banned(job.id) || Date.now() >= until) return stop("请核对开机、训练及计费状态。");
+    const state = label(row.cells[1]);
+    if (activeState.test(state)) return reportReady(state);
+    if (alerts().some(a => warning.test(label(a)) || shortage.test(label(a)))) {
+      return stop("平台返回提示，未通知桌面端，请检查。");
+    }
+    later(() => followManual(until), 1000);
+  }
+
   function observe(until, confirmed = false) {
+    if (banned(job.id)) return stop("已列入黑名单，请核实是否已开机。");
     const row = findRow(job.id);
     const state = row && label(row.cells[1]);
     if (state && activeState.test(state)) {
-      return stop("已停止重试，请核对运行状态和计费。", state.match(activeState)[0]);
+      return reportReady(state);
     }
     const boxes = dialogs();
     const notices = alerts().map(label);
@@ -196,6 +316,11 @@
         choices[0].click();
         return later(() => observe(until, true), 1200);
       }
+      if (job.code && !confirmed && boxes.length === 1 && /开机/.test(msg) &&
+          !/无卡|释放|克隆|删除|重启|迁移|切换|购买|续费|关机/.test(msg)) {
+        detail.textContent = "请手动核对 ID、价格并确认开机。助手只观察目标行 90 秒。";
+        return later(() => followManual(Date.now()+90000), 1000);
+      }
       return stop("弹窗需人工核对，请在平台上处理。已停止自动操作。");
     }
     if (notices.length === 1 && shortage.test(notices[0]) && !/已提交|排队中|预约成功|开机中/.test(notices[0])) return retry();
@@ -203,17 +328,39 @@
     later(() => observe(until, confirmed), 400);
   }
 
-  function check(until) {
+  async function check(until) {
     if (!valid()) return;
+    const current = job;
+    try {
+      rules = await send({type:"rules"});
+      if (job !== current || !valid()) return;
+      if (job.code && !await send({type:"desktop", key:job.key, event:"check", code:job.code, ids:job.ids})) {
+        return stop("桌面端未就绪，核对配对码和候选 ID 后重新开始。");
+      }
+    } catch { if (job === current) stop("无法核对黑名单或桌面配对，未开机。"); return; }
+    if (job !== current || !valid()) return;
+    if (job.ids.some(id => {
+      const row = findRow(id);
+      return row && activeState.test(label(row.cells[1]));
+    })) return stop("候选中已有实例启动，已停止其他开机操作。请检查控制台。");
+    const pool = job.ids.filter(id => eligible(id,job.rule));
+    const candidates = pool.slice((job.round-1)%pool.length).concat(pool.slice(0,(job.round-1)%pool.length));
+    const available = candidates.find(id => {
+      const r = findRow(id);
+      return !shortage.test(label(r.cells[1])+label(r.cells[2])) &&
+        all(r.cells[r.cells.length-1], buttons).some(b => startLabel.test(label(b)) && enabled(b));
+    });
+    job.id = available || pool[0];
+    ui.id.textContent = job.id || "重新核对候选…";
     const row = findRow(job.id);
     if (!row || all(document, ".instance-table .el-loading-mask").length) {
       if (Date.now() < until) return later(() => check(until), 500);
-      return stop("未找到唯一匹配行，请检查完整 ID、当前分页和页面布局。");
+      return stop("没有可用的匹配行，请检查分页、筛选和黑名单。");
     }
     if (dialogs().length || alerts().length) return stop("请先处理页面提示，再开始。");
     if (warning.test(label(row.cells[1]))) return stop("请核对页面提示，已停止。");
     const state = label(row.cells[1]);
-    if (activeState.test(state)) return stop("已停止重试，请核对运行状态和计费。", state.match(activeState)[0]);
+    if (activeState.test(state)) return stop("该实例已运行，未重新提交。请核对状态。");
     if (!stopped(state)) {
       return stop("实例状态不符合开机条件，已停止。请核对控制台。");
     }
@@ -259,21 +406,24 @@
   toggle.onclick = async event => {
     if (!event.isTrusted || !ready || claiming) return;
     if (job) return stop("已停止等待。已提交的开机请求请到控制台核对。");
-    const id = selected();
-    const row = findRow(id);
-    if (!onList() || !idFormat.test(id) || !row || !stopped(label(row.cells[1]))) {
+    const ids = selection();
+    const id = ids[0];
+    const code = ui.code.value.trim();
+    if (code && !/^[a-f0-9]{24}$/.test(code)) return stop("请粘贴完整桌面配对码，或清空以仅等卡。");
+    if (!onList() || !ids.length) {
       return stop("实例已变化，请重新选择。");
     }
     const url = pageKey();
     const minutes = Number(ui.limit.value);
-    if (!confirm("为 " + id + " 尝试有卡开机？\n\n请先核对控制台价格。开机后按平台价格计费，不自动关机。\n最长等待 " + minutes + " 分钟，缺卡时每 45 秒刷新一次。")) return;
-    const task = {id, url, end: Date.now() + minutes * 60000, round:1, key:crypto.randomUUID()};
+    if (!confirm("尝试开一台：" + ids.join("、") + (code ? "\n已配对时将执行桌面训练及所选关机策略。" : "\n仅开机，不自动关机。") + "\n请核对价格，开机后按平台计费。\n最长等待 " + minutes + " 分钟，缺卡时每 45 秒刷新一次。")) return;
+    const task = {id, ids, code, rule:ui.multi.open ? filters() : {}, url, end: Date.now() + minutes * 60000, round:1, key:crypto.randomUUID()};
     claiming = true;
     toggle.disabled = true;
     try {
       const ok = await send({type:"claim", key:task.key, end:task.end});
       claiming = false;
       if (!ok) return stop("已有等卡任务。点击浏览器工具栏的 Hello GPU 图标返回该页面。");
+      ui.code.value = "";
       begin(task);
     } catch {
       claiming = false;
@@ -287,8 +437,16 @@
   window.addEventListener("pageshow", event => {
     if (event.persisted && job) stop("页面已离开，等卡已停止。");
   });
-  send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
-    url:pageKey()}).then(task => {
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === "local" && changes.blocked) {
+      rules = changes.blocked.newValue || [];
+      if (job && banned(job.id)) stop("目标已拉黑，已停止。请核实已提交的请求。");
+      updateOptions();
+    }
+  });
+  Promise.all([send({type:"rules"}), send({type:"take", reload:performance.getEntriesByType("navigation")[0]?.type === "reload",
+    url:pageKey()})]).then(([saved, task]) => {
+    rules = saved;
     ready = true;
     if (task && onList()) begin(task);
     else syncPage();

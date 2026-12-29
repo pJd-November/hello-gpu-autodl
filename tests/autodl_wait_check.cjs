@@ -25,10 +25,10 @@ async function run() {
   const b = await chromium.launch({channel, headless:true});
   try {
     const ctx = await b.newContext({serviceWorkers:"block"});
-    let receive, store = {}, fixture, accept = true;
+    let receive, store = {}, fixture, accept = true, local = {};
     const pages = new Map();
     const api = {
-      storage:{session:{
+      storage:{local:{get:async () => local, set:async data => Object.assign(local,data)},session:{
         get:async () => store, set:async data => Object.assign(store, data),
         remove:async key => delete store[key]
       }},
@@ -37,7 +37,12 @@ async function run() {
         pages.get(tab).evaluate(m => new Promise(resolve => window.listener(m, {}, resolve)), message)},
       action:{onClicked:{addListener(){}}}
     };
-    vm.runInNewContext(read("worker.js"), {chrome:api});
+    const signals = [];
+    vm.runInNewContext(read("worker.js"), {chrome:api,AbortSignal, fetch:async (url,req)=>{
+      assert.equal(url,"http://127.0.0.1:47198/task");
+      signals.push(JSON.parse(req.body).event);
+      return {status:204};
+    }});
     await ctx.route("**/*", route => route.request().url() === url ?
       route.fulfill({contentType:"text/html",body:fixture}) : route.abort());
     async function newTab(tab) {
@@ -45,7 +50,7 @@ async function run() {
       pages.set(tab, page);
       page.setDefaultTimeout(4500);
       await page.exposeFunction("send", message => new Promise(resolve => receive(message, {tab:{id:tab}}, resolve)));
-      page.on("dialog", d => accept ? d.accept() : d.dismiss());
+      page.on("dialog", d => accept ? d.accept(d.type()==="prompt" ? "JupyterLab 无法打开" : undefined) : d.dismiss());
       await page.addInitScript(s => {
         const timeout = window.setTimeout, now = Date.now;
         window.offset = 0;
@@ -75,6 +80,42 @@ async function run() {
     await open(row(id+"...")); assert(await toggle.isDisabled());
     await open(row("Workstation 1<br>实例 ID："+id)); assert.equal(await target.inputValue(), id);
     await open(row("华北区 / A1机<br>z3x235-jk4ftc<br>工作站")); assert.equal(await target.inputValue(), "z3x235-jk4ftc");
+    const a = row(id).replace("RTX 3090","RTX 3090 CUDA 12.10");
+    const bRow = row(other).replace("RTX 3090","RTX 4090D CUDA 12.1");
+    const pair = a+bRow+row("b09adf-1055");
+    await open(pair);
+    await p.locator("#multi summary").click();
+    await p.locator("#cuda").fill("12.2");
+    assert.equal(await p.locator("#pool input").count(),1);
+    await p.locator("#gpu").fill("4090");
+    await p.locator("#cuda").fill("12.1");
+    assert.equal(await p.locator("#pool input").count(),0);
+    await p.locator("#gpu").fill("3090,4090D");
+    assert.equal(await p.locator("#pool input").count(),2);
+    await p.locator("#compare").selectOption("eq");
+    assert.equal(await p.locator("#pool input").count(),1);
+    await p.locator("#compare").selectOption("min");
+    await p.locator("#pool input").first().check();
+    await p.locator("#pool input").last().check();
+    await shot("pool");
+    await p.locator("#pool button").first().click();
+    await p.waitForFunction(()=>document.querySelector("#hello-gpu").shadowRoot.querySelectorAll("#pool input").length===1);
+    await toggle.click();
+    await p.waitForFunction(()=>window.clicked.length===1);
+    await check([other]);
+    await open(a);
+    assert(await toggle.isDisabled());
+    await target.selectOption("!");
+    await p.locator("#manual").fill(id);
+    assert(await toggle.isDisabled());
+    await p.locator("#black summary").click();
+    await p.locator("#blocked button").click();
+    await p.waitForFunction(()=>document.querySelector("#hello-gpu").shadowRoot.querySelector("#blocked").children.length===0);
+    await open(row(id,"已关机","disabled")+bRow);
+    await p.locator("#multi summary").click();
+    await p.locator("#pool input").first().check();
+    await p.locator("#pool input").last().check();
+    await toggle.click(); await p.waitForFunction(()=>window.clicked.length===1); await check([other]);
     await open(row(id)+row(other)); assert(await toggle.isDisabled());
     await target.selectOption("!");
     await p.locator("#manual").fill(id.slice(0,6)); assert(await toggle.isDisabled());
@@ -119,6 +160,15 @@ async function run() {
       await open(row(id),popup(m)); await toggle.click(); await p.waitForTimeout(550);
       await check([id]); assert.match(await out.innerText(), /人工/);
     }
+    await open(row(id),popup("确认开机吗？按小时计费"));
+    await p.locator("#pair summary").click();
+    await p.locator("#code").fill("a".repeat(24));
+    await toggle.click();
+    await out.filter({hasText:"手动核对"}).waitFor();
+    await check([id]);
+    await p.evaluate(()=>{document.querySelector(".el-message-box").remove();document.querySelector("td:nth-child(2)").innerText="开机中";});
+    await out.filter({hasText:"已通知桌面端"}).waitFor();
+    assert.deepEqual(signals,["check","ready"]);
     await open(row(id),'document.body.insertAdjacentHTML("beforeend",\'<div class="el-message">空闲GPU不足</div>\')');
     await toggle.click(); await p.waitForTimeout(600);
     assert.match(await p.locator("#clock").innerText(), /秒后刷新/);

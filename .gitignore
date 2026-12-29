@@ -5,3 +5,8 @@ node_modules/
 .vscode/
 .DS_Store
 Thumbs.db
+.venv/
+build/
+__pycache__/
+*.pyc
+*.spec
