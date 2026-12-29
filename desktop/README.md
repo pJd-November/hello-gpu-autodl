@@ -1,4 +1,4 @@
-# Hello GPU 2.2.1 构建与测试
+# Hello GPU 2.2.2 构建与测试
 
 日常使用请下载 [Windows x64 附件](https://github.com/pJd-November/hello-gpu-autodl/releases/latest/download/Hello-GPU.zip)。以下步骤供开发者复现，在项目根目录以 PowerShell 执行。
 
@@ -31,12 +31,14 @@ node tests/autodl_wait_check.cjs chrome --market
 node tests/autodl_wait_check.cjs msedge --market
 node tests/autodl_wait_check.cjs chrome --ai
 node tests/autodl_wait_check.cjs msedge --ai
+node tests/autodl_wait_check.cjs chrome --market --menu
 node tests/autodl_wait_check.cjs chrome --both
 node tests/autodl_wait_check.cjs msedge --both
 node tests/autodl_extension_check.cjs msedge --both
 node tests/pair_check.cjs
 ```
 
+- 克隆菜单测试覆盖带“新”角标的菜单项、悬停展开、禁用项、重复项和菜单与来源不匹配。
 - 同时等卡使用两页本地模拟数据，覆盖原机优先、新机先可用、明确缺卡后克隆、回执不明、预演、加载恢复和诊断脱敏。Edge 完整扩展测试使用离线浏览器上下文，先打开空白辅助页，再导航到模拟的实例列表，以便拦截新标签页的首次请求。
 - AI 向导测试使用临时目录和离线替身，检查摘要、无密钥提示词、HTTPS 请求和错误响应、导入验证、预算、命令及关机授权。浏览器 --ai 测试覆盖筛选、保留排除名单、拒绝超限和跨页草稿。未调用真实收费模型。
 - 两种浏览器的模拟页面用替代的扩展接口验证筛选、黑名单、候选轮换、跨标签页互斥、确认、停止与超时。Edge 另加载完整扩展，真实等待 45 秒再刷新，通过本机服务测试一次性配对。

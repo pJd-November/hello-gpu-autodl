@@ -48,7 +48,7 @@ function createJournal(ui,send) {
   }
   ui.diagnose.onclick = async e => {
     if (!e.isTrusted || !log) return;
-    const data = "Hello GPU "+(chrome.runtime.getManifest?.().version || "2.2.1")+" · "+
+    const data = "Hello GPU "+(chrome.runtime.getManifest?.().version || "2.2.2")+" · "+
       (/Edg\//.test(navigator.userAgent)?"Edge":"Chrome")+" · "+(log.running && ui.outcome.hidden?"运行中":"已结束或中断")+
       "\n"+log.lines.join("\n");
     try {

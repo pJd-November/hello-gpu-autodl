@@ -15,7 +15,10 @@ module.exports = async (ctx,page,url)=>{
       '<div class="instance-table"><table><tbody><tr class="el-table__row"><td>北京A区 / 360机<br>123456-abcd</td>'+
       '<td>已关机'+(full?" 空闲GPU不足":"")+'</td><td>RTX 3090 × 1卡</td><td>'+
       '<button tabindex="-1" onclick="power();document.querySelectorAll(\'td\')[1].innerText=\'开机中\'">开机</button>'+
-      '<button tabindex="-1" onclick="document.querySelector(\'dialog\').show()">克隆实例</button></td></tr></tbody></table></div>'+
+      '<button tabindex="-1" aria-describedby="tools" onmouseenter="document.getElementById(\'tools\').hidden=false">更多</button></td></tr></tbody></table></div>'+
+      '<div id="tools" class="el-popover" hidden><div>转包年包月</div>'+
+      '<div><span onclick="document.querySelector(\'dialog\').show()">克隆实例</span><span>新</span></div>'+
+      '<div>跨实例拷贝数据</div><div>释放实例</div></div>'+
       '<dialog role="dialog">克隆实例<label class="is-active">克隆给自己</label><label class="is-checked">系统盘</label>'+
       '<label><input type="checkbox">数据盘</label><button onclick="location.assign(\''+clone.replaceAll('&','&amp;')+'\')">继续</button></dialog>' :
       radio("按量计费")+radio("北京A区")+radio("RTX 3090 (1/8)")+radio("1")+

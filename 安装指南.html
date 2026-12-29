@@ -21,7 +21,7 @@ a{overflow-wrap:anywhere} button{font-size:15px} nav{display:flex;flex-wrap:wrap
 @media(max-width:540px){section{padding:16px}.row button{margin-left:0}h1{font-size:20px}}
 </style>
 <main>
-<header><img src="autodl-wait/icons/128.png" width="54" height="54" alt=""><div><h1>Hello GPU 2.2.1　安装与使用</h1><p>Windows 64 位免安装工作台 · AI 配置 · Edge / Chrome 等卡、克隆与租卡扩展</p></div></header>
+<header><img src="autodl-wait/icons/128.png" width="54" height="54" alt=""><div><h1>Hello GPU 2.2.2　安装与使用</h1><p>Windows 64 位免安装工作台 · AI 配置 · Edge / Chrome 等卡、克隆与租卡扩展</p></div></header>
 <aside class="help"><b>看不太懂，或者想更快上手？</b> 先试试工作台顶部的 <a href="#ai">AI 帮我配置</a>。也可以把这份安装指南发给 AI，让它手把手带你操作。试试这样问：“我用的是 Chrome，想等到 GPU 后自动训练。请每次只教我一步，等我做完再继续。”<br><small>只分享指南和打码后的截图。不要发送密码、私钥、令牌、配对码或完整登录信息。</small></aside>
 <section>
 <h2>先选一种用法</h2>
@@ -96,6 +96,8 @@ a{overflow-wrap:anywhere} button{font-size:15px} nav{display:flex;flex-wrap:wrap
 <li>在 <b>何时克隆</b> 下选择策略。默认“直接找新主机”会跳过原机。选“先尝试开原机”会先等 5、15 或 30 分钟，只有明确缺卡并到达切换时间才会转克隆。想让原机一直参与，请选 <b>原机和新主机同时等卡</b>。</li>
 <li>程序会进入“更多 → 克隆实例”，核对克隆给自己、系统盘和数据盘，再进入选机页。若原机有付费扩容，请先核对费用，展开高级选项填写可以接受的扩容日价上限。默认 0 元，只允许免费容量。扩容时匹配来源的扩容大小。</li>
 </ol>
+<details><summary>日志一直提示找不到“克隆实例”怎么办？</summary>
+<p>从 v2.2.2 起，扩展能识别“克隆实例”右边的红色“新”角标。请停止旧任务，在扩展管理页重新加载并核对版本，刷新 AutoDL 后收起其他菜单。选“自动克隆 → 直接找新主机”，不要勾选付费授权，点“开始预演”。看到“等待双盘选项”说明已找到入口。若仍卡住，请点“复制诊断信息”并提供最近一轮日志。无需提供账号、密码或完整页面截图。</p></details>
 <h3 id="both">原机和新主机同时等卡</h3>
 <ol>
 <li>在实例列表选择“自动克隆”和已关机来源。若使用 AI 选卡配置，请先导入，再把“何时克隆”改成“原机和新主机同时等卡”。</li>
@@ -163,7 +165,7 @@ a{overflow-wrap:anywhere} button{font-size:15px} nav{display:flex;flex-wrap:wrap
 <details open><summary>如何补传文件？</summary><p>短时中断会重连并尝试续传。重新打开工作台后，选择原 SSH 连接、输入密码，点 <b>恢复回传</b> 并打开本次下载目录中的 <code>job.json</code>。手动恢复不重复训练，不自动关机。请保留原实例、输出和云端任务记录。</p></details>
 <details open><summary>怎样停止？</summary><p>浏览器“停止等待”和桌面端“停止跟踪”分别操作。前者不撤销已提交的开机，后者不终止云端训练。断网、退出、训练失败和校验失败时，无法保证自动关机，请手动检查计费。</p></details>
 <details><summary>为什么候选或桌面配对不成功？</summary><p>检查是否使用普通容器列表、目标在第一页、ID 未被拉黑、CUDA 标注可见、客户端处于等待配对状态。更换候选集合时先停止两端，重新配对。页面改版、验证码和未知提示都可能中断流程。</p></details>
-<details><summary>哪些操作不包含在 v2.2.1 中？</summary><p>仅支持普通容器，自动新建仅按量计费。暂不支持跨区克隆、自动释放、限制总账单或断网强制关机。手动 SSH 直连不受黑名单影响。请勿同时在不同浏览器为同一实例等卡。</p></details>
+<details><summary>哪些操作不包含在 v2.2.2 中？</summary><p>仅支持普通容器，自动新建仅按量计费。暂不支持跨区克隆、自动释放、限制总账单或断网强制关机。手动 SSH 直连不受黑名单影响。请勿同时在不同浏览器为同一实例等卡。</p></details>
 </section>
 <small>非官方工具。请遵守平台使用规则。<a href="https://github.com/pJd-November/hello-gpu-autodl">完整使用说明与测试范围</a> · <a href="https://www.autodl.com/docs/price/">计费说明</a></small>
 </main>

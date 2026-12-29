@@ -177,6 +177,42 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     transient(why);
   }
 
+  // Element may mount the popup under body, not in the source table row.
+  // Match the complete action (including a possible 新 badge), never a substring.
+  const cloneLabel = /^克隆实例新?$/;
+  const popupSelector = ".el-popover,.el-dropdown-menu,.el-popper,[role=menu],[role=tooltip],ul";
+  function cloneMenu(trigger) {
+    const owner = trigger.closest("[aria-controls],[aria-owns],[aria-describedby]");
+    const refs = ["aria-controls","aria-owns","aria-describedby"]
+      .flatMap(attr=>(owner?.getAttribute(attr) || "").split(/\s+/)).filter(Boolean);
+    const menus = new Set(all(document,popupSelector));
+    for (const id of refs) {
+      const linked = document.getElementById(id);
+      if (linked?.getClientRects().length) menus.add(linked);
+    }
+    const targets = new Set();
+    const entries = "li,[role=menuitem],.el-dropdown-menu__item,.menu-item,button,a,[role=button]";
+    for (const menu of menus) {
+      if (!label(menu).includes("克隆实例")) continue;
+      for (const node of all(menu,entries+",div,p,span")) {
+        if (!cloneLabel.test(label(node))) continue;
+        // A nested span may only be part of an unrelated action (e.g. 克隆实例给他人).
+        const item = node.closest(entries) || node.closest("p,div");
+        if (item && menu.contains(item) && item!==menu && !cloneLabel.test(label(item))) continue;
+        targets.add(node);
+      }
+    }
+    // Click the innermost matching label so a listener on it or its parent fires.
+    const items = [...targets].filter(item=>![...targets].some(other=>other!==item && item.contains(other)));
+    if (items.length>1) fail("克隆实例入口不唯一，请收起其他菜单。");
+    const item = items[0];
+    if (!item) return null;
+    if (refs.length && !refs.some(id=>document.getElementById(id)?.contains(item)))
+      fail("菜单不属于所选实例的「更多」入口，未点击。");
+    if (!enabled(item) || item.closest("[disabled]")) fail("克隆实例入口不可用，请检查关机状态和权限。");
+    return item;
+  }
+
   async function enterClone(task) {
     const source = () => {
       guard(task);
@@ -187,25 +223,26 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     const row = source();
     const action = row.cells[row.cells.length-1];
     const find = (scope, selector, pattern) => one(all(scope,selector).filter(x=>pattern.test(label(x)) && enabled(x)));
-    let item = find(action,buttons,/^克隆实例$/);
+    let item = find(action,buttons,cloneLabel);
     if (!item) {
       const trigger = find(action,buttons,/^更多(?:操作)?$/) ||
         find(action,".el-dropdown>span,span[aria-haspopup],span[aria-describedby],.el-popover__reference",/^更多(?:操作)?$/);
       if (!trigger) transient("未找到原机的更多操作入口");
-      if (all(document,".el-dropdown-menu,[role=menu],.el-popover").some(x=>/克隆实例|释放实例/.test(label(x))))
+      if (all(document,popupSelector).some(x=>label(x).includes("克隆实例")))
         fail("请先收起其他实例菜单，核对「更多」入口。");
       trigger.dispatchEvent(new MouseEvent("mouseenter",{bubbles:false}));
       trigger.dispatchEvent(new MouseEvent("mouseover",{bubbles:true}));
       await wait(350);
       source();
-      const menuItem = () => find(document,".el-dropdown-menu__item,[role=menuitem],.el-popover li,.menu-item,li",/^克隆实例$/) ||
-        find(document,".el-popover a,.el-popover button,.el-popover span",/^克隆实例$/);
-      if (!menuItem()) trigger.click();
-      item = await until(task,menuItem,"没有找到唯一可用的「克隆实例」。");
+      const menuItem = () => cloneMenu(trigger);
+      // Clicking a hover-triggered popover a second time may close it.
+      if (!menuItem() && !all(document,popupSelector).some(m=>/克隆实例|跨实例拷贝数据/.test(label(m)))) trigger.click();
+      item = await until(task,menuItem,"更多菜单未显示可识别的克隆实例入口。");
     }
     source();
     if (dialogs().length || (item.closest("tr") && instanceId(item.closest("tr"))!==task.id)) fail("请核对来源行。");
-    log("已找到克隆入口，等待双盘选项");
+    if (!item.isConnected || !enabled(item) || !cloneLabel.test(label(item))) transient("克隆入口变化，请等待刷新");
+    log(label(item)==="克隆实例新" ? "已识别带新角标的克隆入口，等待双盘选项" : "已找到克隆入口，等待双盘选项");
     item.click();
     const box = await until(task,()=>one(dialogs()),"没有识别到克隆弹窗。");
     const option = name => one(all(box,"label").filter(x=>label(x)===name));

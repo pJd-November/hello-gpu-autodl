@@ -53,6 +53,50 @@ module.exports = async ({ctx,p,open,shot,id,row,toggle,out,url,local,api,newTab,
     await shot(name);
   };
   const submit = async () => { await ui("charge").check(); await toggle.click(); };
+  if (process.argv.includes("--menu")) {
+    let unsafe=0,opened=0;
+    await p.exposeFunction("unsafeClick",()=>unsafe++);
+    await p.exposeFunction("openedClone",()=>opened++);
+    for (const kind of ["badge","hover","duplicate","disabled","foreign"]) {
+      await source();
+      await p.evaluate(kind=>{
+        const trigger=document.querySelector("td:last-child button:last-child");
+        const menu=document.querySelector("ul");
+        const launch=document.querySelector("li:last-child").onclick;
+        menu.id="actions";
+        menu.className="el-popover";
+        trigger.setAttribute("aria-describedby",kind==="foreign" ? "other-menu" : "actions");
+        const tag=kind==="hover"?"div":"li";
+        const option="<"+tag+">克隆实例 <sup>新</sup></"+tag+">";
+        menu.innerHTML="<li>无卡模式开机</li><li>转包年包月</li>"+option+
+          (kind==="duplicate" ? "<li>克隆实例</li>" : "")+
+          "<li>跨实例拷贝数据</li><li>克隆实例给他人</li><li>释放实例</li>";
+        for (const el of menu.children) el.onclick=()=>window.unsafeClick();
+        if (kind==="hover") {
+          trigger.onmouseenter=()=>{menu.hidden=false;};
+          trigger.onclick=()=>{menu.hidden=true;};
+        }
+        if (kind==="disabled") menu.children[2].className="is-disabled";
+        if (["hover","badge"].includes(kind)) menu.children[2].onclick=()=>{
+          window.openedClone();
+          launch();
+        };
+      },kind);
+      await toggle.click();
+      if (["badge","hover"].includes(kind)) {
+        await ui("status").filter({hasText:"预演通过"}).waitFor();
+        assert.match(await ui("events").innerText(),/带新角标/);
+      } else {
+        await out.filter({hasText:({duplicate:"不唯一",disabled:"不可用",foreign:"不属于"})[kind]}).waitFor();
+        if (await ui("progress").isVisible()) await toggle.click();
+      }
+      assert.equal(unsafe,0,kind);
+      assert.equal(orders,0,kind);
+    }
+    assert.equal(opened,2);
+    console.log("PASS clone badge, hover, ambiguity, disabled and wrong-owner controls");
+    return;
+  }
   if (process.argv.includes("--both")) {
     let state="empty", starts=0, sequence=5, helper;
     api.tabs.create=async ({url:dest,active})=>{

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hello GPU · AutoDL 等卡与训练",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "description": "导入 AI 选卡配置，支持原实例等卡、原机与新机同时等卡、同区双盘克隆或按量租新卡。可预演、限价、排除主机，已有实例可配对 Windows 训练工作台。",
   "minimum_chrome_version": "102",
   "permissions": ["storage"],

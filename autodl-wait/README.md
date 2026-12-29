@@ -1,4 +1,4 @@
-# Hello GPU 2.2.1
+# Hello GPU 2.2.2
 
 在桌面版 Edge 或 Chrome 扩展管理页中开启开发者模式，点击「加载解压缩的扩展」或「加载未打包的扩展程序」，选择本目录。刷新 [AutoDL 普通容器实例列表](https://www.autodl.com/console/instance/list)。
 
