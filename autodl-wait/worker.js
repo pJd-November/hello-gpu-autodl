@@ -22,7 +22,9 @@ async function live(active) {
 function cloneDestination(task, url) {
   const dest = new URL(url);
   return dest.origin === new URL(task.url).origin && /\/cloneInstance\/?$/.test(dest.pathname) &&
-    dest.searchParams.get("id") === task.id && dest.searchParams.get("copy_data_disk") === "1";
+    dest.searchParams.getAll("id").length===1 && dest.searchParams.get("id")===task.id &&
+    dest.searchParams.getAll("copy_data_disk").length===1 &&
+    dest.searchParams.get("copy_data_disk")===(task.market.copyData===false ? "0" : "1");
 }
 
 // The secondary list tab never claims the job. All billable actions pass through

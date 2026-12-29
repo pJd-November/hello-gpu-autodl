@@ -17,7 +17,7 @@ function createJournal(ui,send) {
     send({type:"record",key:log.key,log}).catch(()=>{});
   }
   function start(task) {
-    const mode = task.market?.both ? "同时等卡" : task.market?.src ? "双盘克隆" : task.market ? "租新卡" : "原机等卡";
+    const mode = task.market?.both ? "同时等卡" : task.market?.src ? (task.market.copyData===false ? "仅系统盘克隆" : "双盘克隆") : task.market ? "租新卡" : "原机等卡";
     if (log?.key!==task.key) log={key:task.key,lines:[]};
     log.running = true;
     ui.history.open = true;
@@ -48,7 +48,7 @@ function createJournal(ui,send) {
   }
   ui.diagnose.onclick = async e => {
     if (!e.isTrusted || !log) return;
-    const data = "Hello GPU "+(chrome.runtime.getManifest?.().version || "2.2.2")+" · "+
+    const data = "Hello GPU "+(chrome.runtime.getManifest?.().version || "2.2.3")+" · "+
       (/Edg\//.test(navigator.userAgent)?"Edge":"Chrome")+" · "+(log.running && ui.outcome.hidden?"运行中":"已结束或中断")+
       "\n"+log.lines.join("\n");
     try {

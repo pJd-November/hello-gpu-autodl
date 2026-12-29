@@ -50,6 +50,8 @@ async function run() {
       pages.set(tab, page);
       page.setDefaultTimeout(4500);
       await page.exposeFunction("send", message => new Promise(resolve => receive(message, {tab:{id:tab}}, resolve)));
+      await page.exposeFunction("getPosition",()=>({panelPosition:local.panelPosition}));
+      await page.exposeFunction("savePosition",data=>{local.panelPosition=data.panelPosition;});
       page.on("dialog", d => accept ? d.accept(d.type()==="prompt" ?
         (d.message().includes("标注") ? "12.4" : "JupyterLab 无法打开") : undefined) : d.dismiss());
       await page.addInitScript(s => {
@@ -57,6 +59,7 @@ async function run() {
         window.offset = 0;
         Date.now = () => now() + window.offset;
         window.setTimeout = (fn, ms, ...args) => timeout(fn, [15000,45000].includes(ms) ? 1800 : ms, ...args);
+        window.chrome.storage = {local:{get:window.getPosition,set:window.savePosition}};
         window.chrome.runtime = {sendMessage:window.send, onMessage:{addListener:fn => window.listener = fn}};
         window.addEventListener("DOMContentLoaded", () => eval(s));
       }, source);

@@ -11,7 +11,8 @@ function createGpuPanel() {
         border:1px solid #d5dff1; border-radius:18px; overflow:hidden;
         box-shadow:0 8px 36px #162c5926; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif }
       header { display:flex; align-items:center; gap:9px; background:#15244b; color:white;
-        padding:12px 16px; font-size:17px; letter-spacing:.2px }
+        cursor:grab; user-select:none; touch-action:none; padding:12px 16px; font-size:17px; letter-spacing:.2px }
+      header:active { cursor:grabbing }
       header small { color:#bdd7ff; font-size:13px }
       button,select,input { font:inherit; color:inherit; border-radius:9px }
       button,select { cursor:pointer }
@@ -46,7 +47,7 @@ function createGpuPanel() {
       #toggle.stop:not(:disabled):hover { background:#911f2e }
       #toggle:disabled { background:#e2e8f3; color:#485a78; cursor:default }
       #bill { text-align:center; font-size:12px; color:#87511b }
-      section.mini { width:auto; border-radius:14px }
+      section.mini { width:max-content; max-width:calc(100vw - 32px); border-radius:14px }
       .mini main { display:none }
       .mini header { padding:8px 12px }
       summary { cursor:pointer; color:#1949ba; font-weight:600; margin-bottom:8px }
@@ -73,7 +74,7 @@ function createGpuPanel() {
       #hint { color:#47597c; margin-bottom:6px }
     </style>
     <section aria-label="Hello GPU 等卡助手">
-      <header>
+      <header title="按住拖动，双击回到右下角">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="M7 2v20m5-20v20m5-20v20M2 7h20M2 12h20M2 17h20" stroke="#8ac5ff" stroke-width="2.4" stroke-linecap="round"/>
           <rect x="4" y="4" width="16" height="16" rx="4" fill="#8ac5ff"/>
@@ -94,7 +95,7 @@ function createGpuPanel() {
           <div id="receipt" hidden><p id="receiptText"></p><button id="review">已核对实例列表，解除下单锁</button></div>
           <select id="mode" aria-label="任务类型">
             <option value="wait">原实例等卡</option>
-            <option value="clone">自动克隆 · 系统盘和数据盘</option>
+            <option value="clone">自动克隆 · 选择克隆内容</option>
             <option value="rent">自动租新卡 · 基础镜像</option>
           </select>
           <details id="aiBox">
@@ -135,6 +136,14 @@ function createGpuPanel() {
               <select id="grace"><option value="0">直接找新主机</option><option value="both">原机和新主机同时等卡</option><option value="5">先尝试开原机 5 分钟</option><option value="15">先尝试开原机 15 分钟</option><option value="30">先尝试开原机 30 分钟</option></select>
               <p id="raceNote" hidden>同轮优先原机，按原机报价。以下筛选和限价针对新机。助手会打开辅助标签页。</p>
             </div>
+            <div id="cloneOptions">
+              <label for="cloneDisks">克隆内容</label>
+              <select id="cloneDisks">
+                <option value="both">系统盘 + 数据盘（默认）</option>
+                <option value="system">仅系统盘 · 不复制数据盘</option>
+              </select>
+              <p id="diskHint"></p>
+            </div>
             <div id="newImage">
               <p>在网页选地区、型号、卡数和基础镜像，再点下方按钮。也可直接填写。</p>
               <button id="readForm">读取网页选择</button>
@@ -150,7 +159,7 @@ function createGpuPanel() {
               <div class="line"><label for="memory">每卡最少显存 GB</label><input id="memory" inputmode="numeric" placeholder="不限"></div>
               <div class="line"><label for="driver">驱动至少支持 CUDA</label><input id="driver" placeholder="如 12.1"></div>
               <label for="avoid">排除主机 · 当前地区，逗号分隔</label><input id="avoid" placeholder="如 360机, 117机">
-              <div id="storage" class="line"><label for="daily">原扩容上限（元/日）</label><input id="daily" inputmode="decimal" placeholder="默认 0"></div>
+              <div id="storage" class="line"><label for="daily">扩容上限（元/日）</label><input id="daily" inputmode="decimal" placeholder="留空自动取消"></div>
             </details>
             <label class="charge"><input id="charge" type="checkbox" autocomplete="off">允许本次自动下单并开机（会计费）</label>
             <p>不勾选只预演。新实例需另行连接工作台。</p>
@@ -192,5 +201,53 @@ function createGpuPanel() {
   };
   ui.fold.onclick = () => ui.foldPanel(!get("section").classList.contains("mini"));
   document.body.append(host);
+  enablePanelDrag(host, get("header"));
   return ui;
+}
+
+function enablePanelDrag(host, header) {
+  let position, drag, moved = false;
+  function place() {
+    if (!position) {
+      Object.assign(host.style, {left:"auto",top:"auto",right:"16px",bottom:"16px"});
+      return;
+    }
+    const x = Math.max(0, Math.min(position.x, innerWidth - host.offsetWidth));
+    const y = Math.max(0, Math.min(position.y, innerHeight - host.offsetHeight));
+    Object.assign(host.style, {left:x+"px",top:y+"px",right:"auto",bottom:"auto"});
+  }
+  function save() {
+    moved = true;
+    chrome.storage?.local?.set({panelPosition:position || null}).catch(()=>{});
+  }
+  chrome.storage?.local?.get("panelPosition").then(({panelPosition:p})=>{
+    if (!moved && !drag && Number.isFinite(p?.x) && Number.isFinite(p?.y)) {
+      position = p;
+      place();
+    }
+  }).catch(()=>{});
+  header.onpointerdown = e => {
+    if (!e.isPrimary || e.button!==0 || e.target.closest("button")) return;
+    const box = host.getBoundingClientRect();
+    drag = {id:e.pointerId,dx:e.clientX-box.left,dy:e.clientY-box.top};
+    header.setPointerCapture(e.pointerId);
+  };
+  header.onpointermove = e => {
+    if (drag?.id!==e.pointerId) return;
+    position = {x:e.clientX-drag.dx,y:e.clientY-drag.dy};
+    place();
+  };
+  header.onlostpointercapture = e => {
+    if (drag?.id!==e.pointerId) return;
+    drag = null;
+    save();
+  };
+  header.ondblclick = e => {
+    if (e.target.closest("button")) return;
+    position = null;
+    place();
+    save();
+  };
+  window.addEventListener("resize",place);
+  new ResizeObserver(place).observe(host);
 }

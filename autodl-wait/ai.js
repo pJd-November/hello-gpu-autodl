@@ -1,6 +1,6 @@
 // Only the desktop's data-only browser projection is accepted. Never import action flags.
 function setupPlanImport({ui, send, market, onList, available, change, clearPicks, selected}) {
-  const modes = {wait:"原实例等卡",clone:"同区双盘克隆",rent:"租新卡"};
+  const modes = {wait:"原实例等卡",clone:"同区克隆",rent:"租新卡"};
   const names = {mode:"模式",gpu:"型号",cuda:"驱动至少支持",cards:"卡数",min_vram:"显存 GB",region:"地区",
     image:"基础镜像",max_price:"整机上限 元/时",clone_after:"先等原机 分钟",wait_minutes:"最长等待 分钟",retry_seconds:"间隔 秒"};
   const bad = msg => { throw Error(msg); };
@@ -38,6 +38,7 @@ function setupPlanImport({ui, send, market, onList, available, change, clearPick
     ui.charge.checked = false;
     ui.code.value = "";
     ui.daily.value = "";
+    ui.cloneDisks.value = "both";
     ui.mode.value = p.mode;
     ui.multi.open = p.mode==="wait";
     clearPicks();
@@ -63,7 +64,7 @@ function setupPlanImport({ui, send, market, onList, available, change, clearPick
     ui.aiPlan.value = "";
     ui.aiBox.open = true;
     ui.aiMessage.textContent = p.mode==="wait" ? "已筛选，仍需勾选候选。要训练请另填配对码。" :
-      "已填入，保持预演。请核对来源或镜像、型号及价格。";
+      "已填入，保持预演。请核对克隆内容或镜像、型号及价格。";
   }
   ui.aiImport.onclick = async event => {
     if (!event.isTrusted || !available()) return;

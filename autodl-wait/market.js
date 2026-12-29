@@ -24,6 +24,21 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     ui.raceNote.hidden = ui.grace.value!=="both";
     ui.charge.checked = false;
   };
+  const diskName = copy => copy ? "系统盘 + 数据盘" : "仅系统盘";
+  function renderDisks() {
+    const copy = ui.cloneDisks.value==="both";
+    ui.cloneDisks.disabled = cloning();
+    ui.storage.hidden = ui.mode.value!=="clone" || !copy;
+    ui.diskHint.textContent = (copy ? "扩容上限留空会自动取消新机付费扩容。" :
+      "不复制 /root/autodl-tmp，不付费扩容。") +
+      (cloning() ? "更改克隆内容请回实例列表。" : "两盘都不要请选自动租新卡。");
+  }
+  ui.cloneDisks.onchange = () => {
+    ui.daily.value = "";
+    ui.charge.checked = false;
+    renderDisks();
+    ui.charge.onchange();
+  };
   function showReceipt(value) {
     receipt = value;
     ui.receipt.hidden = !value;
@@ -82,7 +97,8 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     ui.raceNote.hidden = ui.grace.value!=="both";
     for (const option of ui.grace.options) option.disabled = here() && Number(option.value)>0;
     ui.newImage.hidden = clone;
-    ui.storage.hidden = !clone;
+    ui.cloneOptions.hidden = !clone;
+    renderDisks();
     ui.limitLine.hidden = ui.intervalLine.hidden = openPage;
     ui.market.hidden = (!clone && !rent) || openPage || (cloning() && !cloneContext);
     ui.intro.hidden = !clone && !openPage;
@@ -96,7 +112,7 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
       priorSource = src.id;
     }
     ui.intro.textContent = openPage ? "打开 AutoDL 新建页后，按网页选择识别配置。打开页面不会下单。" :
-      src ? "从 " + src.machine + " 复制双盘到同区其他主机，保留原机。" :
+      src ? "从 " + src.machine + " 克隆到同区其他主机，保留原机。" :
       "请从实例列表选择能识别地区、机号、型号和卡数的关机实例。";
     ui.toggle.disabled = clone && !src;
     ui.toggle.textContent = openPage ? "打开 AutoDL 新建页 →" :
@@ -112,7 +128,8 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     const models = [...new Set(split(ui.models.value).map(gpu))];
     const image = clone ? [] : path(ui.imagePath.value);
     const cards = Number(ui.cards.value), cap = money(ui.cap.value.trim());
-    const daily = clone ? money(ui.daily.value.trim() || "0") : 0;
+    const copyData = clone && ui.cloneDisks.value==="both";
+    const daily = copyData ? money(ui.daily.value.trim() || "0") : 0;
     const memory = Number(ui.memory.value), driver = ui.driver.value.trim();
     const exclude = split(ui.avoid.value).map(n => clean(n).replace(/机$/,"")+"机");
     if (!/^[\u4e00-\u9fffA-Za-z0-9-]+区$/.test(region)) fail("请填写网页上的完整地区名，例如北京A区。");
@@ -129,12 +146,12 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     if (grace >= Number(ui.limit.value)) fail("请把最长等待设得比原机等待更长。");
     const dry = !ui.charge.checked;
     if (!dry && receipt) fail("上次下单结果待核对，请先检查实例列表。");
-    const spec = {src,region,models,image,cards,cap,daily,memory,driver,exclude,dry,grace,both,
+    const spec = {src,region,models,image,cards,cap,daily,copyData,memory,driver,exclude,dry,grace,both,
       sourceUrl:clone ? (onList() ? pageKey() : sourceUrl) : ""};
     const explain = (dry ? "仅预演，不开机、不下单。" : "允许自动创建并开机一台，可能持续扣费。") +
       (both ? "\n同时检查原机和新机，同轮优先原机。原机按原价，以下规格和上限仅约束新机。会打开辅助标签页。" : "") +
       (grace ? "\n先按原机报价尝试开机 " + grace + " 分钟（新机限价不适用于原机）。仅明确缺卡时才转克隆。" : "") +
-      (src ? "\n双盘克隆给自己，保留来源 " + src.id : "\n基础镜像 " + image.join(" / ")) +
+      (src ? "\n克隆给自己（" + diskName(copyData) + "），保留来源 " + src.id : "\n基础镜像 " + image.join(" / ")) +
       "\n" + region + " · " + models.join(" 或 ") + " × " + cards + "卡" +
       (memory ? "\n每卡显存 ≥ " + memory + " GB" : "") + (driver ? "\n驱动支持 CUDA ≥ " + driver : "") +
       (exclude.length ? "\n跳过 " + exclude.join("、") : "") +
@@ -154,6 +171,7 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     ui.avoid.value = s.exclude.join(", ");
     ui.memory.value = s.memory || "";
     ui.driver.value = s.driver;
+    ui.cloneDisks.value = s.copyData===false ? "system" : "both";
     ui.daily.value = s.daily || "";
     sourceUrl = s.sourceUrl;
     ui.grace.value = s.both ? "both" : (here() ? "0" : s.grace);
@@ -242,7 +260,7 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     source();
     if (dialogs().length || (item.closest("tr") && instanceId(item.closest("tr"))!==task.id)) fail("请核对来源行。");
     if (!item.isConnected || !enabled(item) || !cloneLabel.test(label(item))) transient("克隆入口变化，请等待刷新");
-    log(label(item)==="克隆实例新" ? "已识别带新角标的克隆入口，等待双盘选项" : "已找到克隆入口，等待双盘选项");
+    log(label(item)==="克隆实例新" ? "已识别带新角标的克隆入口，等待磁盘选项" : "已找到克隆入口，等待磁盘选项");
     item.click();
     const box = await until(task,()=>one(dialogs()),"没有识别到克隆弹窗。");
     const option = name => one(all(box,"label").filter(x=>label(x)===name));
@@ -256,16 +274,20 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
           all(box,"input:not([type=radio]):not([type=checkbox]),textarea,select").length) fail("无法确认仅克隆给自己并保留原机。");
     };
     verify();
+    const copy = task.market.copyData!==false;
     const disk = option("数据盘");
-    if (!disk || (!selected(disk) && !enabled(disk))) fail("数据盘不可选，未继续。");
-    if (!selected(disk)) disk.click();
+    if (!disk) fail("数据盘不可选，未继续。");
+    if (selected(disk)!==copy) {
+      if (!enabled(disk) || disk.querySelector(":disabled")) fail("数据盘不可选，未继续。");
+      disk.click();
+    }
     await wait(300);
     task.transfer = true;
     if (!await send({type:"save",key:task.key,task})) fail("无法保存克隆任务。");
     verify();
     const go = find(box,buttons,/^继续$/);
-    if (!go || !selected(option("数据盘"))) fail("无法核实双盘，未继续。");
-    log("已核实克隆给自己及双盘，正在进入选机页");
+    if (!go || selected(option("数据盘"))!==copy) fail("无法核实克隆内容，未继续。");
+    log("已核实克隆给自己 · "+diskName(copy)+"，正在进入选机页");
     go.click();
     // Some versions use client-side navigation, others load a new document.
     for (let n=0; n<125 && getJob()===task; n++) {
@@ -289,12 +311,12 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     const q = new URL(location.href).searchParams;
     const field = k => q.getAll(k).length===1 && q.get(k);
     const bytes = field("expand_size");
-    if (!cloning() || field("id")!==s.src.id || !field("region") || field("copy_data_disk")!=="1" ||
+    if (!cloning() || field("id")!==s.src.id || !field("region") || field("copy_data_disk")!==(s.copyData===false ? "0" : "1") ||
         q.getAll("use_address").some(Boolean) || !/^\d+$/.test(bytes) || !Number.isSafeInteger(+bytes)) {
-      fail("来源、地区或双盘参数不完整。请回实例列表重新开始。");
+      fail("来源、地区或克隆参数不完整。请回实例列表重新开始。");
     }
-    if (+bytes && !s.daily) fail("来源含付费扩容。请核对日价，在「显存、CUDA、排除主机和扩容」设日价上限。");
-    return {gb:Math.ceil(+bytes/1073741824), cuda:field("image_cuda") || ""};
+    const sourceGB = s.copyData===false ? 0 : Math.ceil(+bytes/1073741824);
+    return {gb:s.daily ? sourceGB : 0, needsBudget:sourceGB>0 && !s.daily, cuda:field("image_cuda") || ""};
   }
 
   // Find a single next change, then re-read the reactive form after the site updates.
@@ -398,16 +420,44 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
   function sizeInput() {
     return one(all(document,'.el-input-number input,input[type=number],input[role=spinbutton]').filter(n=>!n.closest(".el-pagination")));
   }
+  // Only a candidate-specific disk problem may advance to another host.
+  class DiskMismatch extends Error {}
+  function expansion() {
+    const choices = controls().filter(c=>c.name==="需要扩容");
+    if (choices.length>1) throw new DiskMismatch("扩容选项不唯一");
+    return choices[0];
+  }
   async function setDisk(task,disk) {
-    const expand = () => one(controls().filter(x=>x.name==="需要扩容"));
-    if (!disk.gb) {
-      if (expand()?.on) fail("请先取消网页的付费扩容。");
-      return;
+    guard(task);
+    if (dialogs().length) fail("请先处理网页弹窗。");
+    const control = expansion();
+    if (control && control.on!==Boolean(disk.gb)) {
+      const box = one([...control.el.querySelectorAll("input")]);
+      let target = control.el;
+      if (box?.type==="radio" && !disk.gb) {
+        const group = target.closest(".el-radio-group,[role=radiogroup]");
+        target = one(controls().filter(x=>{
+          const other = x.el.querySelector("input[type=radio]");
+          return /^(?:不需要扩容|不扩容)$/.test(x.name) && other && !x.on &&
+            (group ? group.contains(x.el) : box.name && box.name===other.name && box.form===other.form);
+        }))?.el;
+      }
+      if (!box || !target || target.querySelector(":disabled") || box.indeterminate || !enabled(target))
+        throw new DiskMismatch("无法安全切换付费扩容");
+      if (!disk.gb) log("网页已勾选付费扩容，正在自动取消");
+      target.click();
+      await wait(350);
+      await until(task,()=>!busy(),"等待扩容信息更新");
+      if (dialogs().length) fail("请核对扩容弹窗，未继续。");
+      if (expansion()?.on!==Boolean(disk.gb) || (target!==control.el && !selected(target)))
+        throw new DiskMismatch("网页未确认扩容设置");
+      if (!disk.gb) log("已取消付费扩容，等待复核日价");
     }
-    if (expand() && !expand().on) { expand().el.click(); await wait(300); }
-    const input = await until(task,sizeInput,"无法核实扩容大小。");
+    if (!disk.gb) return;
+    const input = sizeInput();
+    if (!input) throw new DiskMismatch("无法核实扩容大小");
     if (+input.value===disk.gb) return;
-    if (!enabled(input)) fail("无法匹配原扩容大小。");
+    if (!enabled(input)) throw new DiskMismatch("无法匹配原扩容大小");
     input.value = String(disk.gb);
     for (const type of ["input","change","blur"]) input.dispatchEvent(new Event(type,{bubbles:true}));
     await wait(350);
@@ -429,16 +479,20 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     if (s.src) {
       if (!summary.replaceAll("：",":").includes("以实例:"+s.src.id+"的系统创建新实例")) fail("订单中的系统盘来源不符。");
     } else if (!correctImage(s) || text.includes("的系统创建新实例")) fail("订单中的镜像不符。");
-    const paid = summary.match(/数据盘免费[\d,]+GB.*?付费([\d,]+)GB/);
-    if ((paid && +paid[1].replace(/,/g,"")!==disk.gb) ||
-        (disk.gb && (!paid || Number(sizeInput()?.value)!==disk.gb)) ||
-        (!disk.gb && controls().some(c=>c.name==="需要扩容" && c.on))) fail("付费扩容与授权不符。");
+    const control = expansion();
+    const paid = [...summary.matchAll(/付费([\d,]+(?:\.\d+)?)GB/g)];
+    if (paid.length>1 || (paid.length && +paid[0][1].replace(/,/g,"")!==disk.gb) ||
+        (disk.gb && (!paid.length || Number(sizeInput()?.value)!==disk.gb)) ||
+        (control && (control.on!==Boolean(disk.gb) || control.el.querySelector(":indeterminate"))))
+      throw new DiskMismatch("付费扩容与授权不符");
     const hour = one([...text.matchAll(/配置费用[:：][￥¥](\d+(?:\.\d+)?)\/(?:小时|时)/g)]);
     const day = one([...text.matchAll(/日常费用[:：][￥¥](\d+(?:\.\d+)?)\/(?:天|日)/g)]);
-    if (!hour || !(+hour[1]>0) || !day || (disk.gb && !(+day[1]>0)) || (!disk.gb && +day[1])) fail("整机时价或扩容日价无法核实。");
+    if (!hour || !(+hour[1]>0) || !day || (disk.gb && !(+day[1]>0))) fail("整机时价或扩容日价无法核实。");
+    if (!disk.gb && +day[1]!==0) throw new DiskMismatch("未授权扩容，日价仍非零");
+    if (+day[1]>s.daily) throw new DiskMismatch("扩容日价超限");
     const button = one(all(document,"button,[role=button]").filter(b=>label(b)==="创建并开机"));
     if (!button || !enabled(button)) fail("没有唯一可用的「创建并开机」。");
-    return {button, over:+hour[1]>s.cap || +day[1]>s.daily,
+    return {button, over:+hour[1]>s.cap,
       text:host.full+" / "+host.model+" × "+s.cards+"卡，"+hour[1]+" 元/时，"+day[1]+" 元/日"};
   }
 
@@ -446,7 +500,7 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
     try {
       const s = task.market;
       if (onList()) {
-        ui.detail.textContent = "核对克隆给自己、系统盘和数据盘…";
+        ui.detail.textContent = "核对克隆给自己和磁盘选项…";
         await enterClone(task);
       }
       guard(task);
@@ -464,29 +518,55 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
         guard(task);
         return status==="empty";
       }
+      if (disk.needsBudget) {
+        const why = "来源数据盘有扩容，复制前请设扩容日价上限，或回实例列表选仅系统盘";
+        if (!original) fail(why+"。");
+        log(why+"，本轮只等原机");
+        if (!await newHostAllowed()) return;
+        retry();
+        ui.detail.textContent = why+"。仍在等原机。";
+        return;
+      }
+      let skipped = 0;
       for (const model of s.models) {
         if (dialogs().length) fail("请先处理网页弹窗。");
         log("检查第 "+(s.models.indexOf(model)+1)+" 个目标型号");
         if (!await setFilters(task,model)) { log("本轮该型号或卡数不可选"); continue; }
         const rows = await until(task,()=>!busy() && offers(s,model,disk),"未识别空闲 GPU 表格。");
         log("当前页初筛通过 "+rows.length+" 台新主机");
-        for (const candidate of rows) {
+        const queue = rows.map(x=>({full:x.full,id:x.pick.value,rate:x.rate}));
+        for (const candidate of queue) {
           guard(task);
-          const host = {...candidate,id:candidate.pick.value};
-          if (!host.pick.isConnected) transient("库存列表已更新");
+          const current = one((offers(s,model,disk) || []).filter(x=>x.full===candidate.full &&
+            x.pick.value===candidate.id && x.rate===candidate.rate));
+          if (!current) { log("库存或价格已更新，跳过该主机"); continue; }
+          const host = {...current,id:candidate.id};
           if (dialogs().length) fail("主机列表有弹窗，请重新检查。");
           if (!host.pick.checked) host.pick.click();
           await wait(500);
           await until(task,()=>!busy() && host.pick.checked,"网页没有确认所选主机。");
           if (!s.src) await setImage(task);
-          guard(task);
-          await setDisk(task,disk);
-          await wait(550);
-          await until(task,()=>!busy(),"订单仍在加载。");
-          log("复核主机、卡数、来源和报价");
-          const quote = verify(task,host);
+          let quote;
+          try {
+            await setDisk(task,disk);
+            await wait(550);
+            await until(task,()=>!busy(),"订单仍在加载。");
+            log("复核主机、卡数、来源和报价");
+            quote = verify(task,host);
+            if (!quote.over && original) {
+              if (!await newHostAllowed()) return;
+              // The original may have taken several seconds to reject the request.
+              quote = verify(task,host);
+            }
+          } catch (error) {
+            if (!(error instanceof DiskMismatch)) throw error;
+            guard(task);
+            if (dialogs().length) fail("请先处理网页弹窗。");
+            log(error.message+"，跳过该主机");
+            skipped++;
+            continue;
+          }
           if (quote.over) { log("报价超限，跳过"); continue; }
-          if (!await newHostAllowed()) return;
           guard(task);
           log("新主机符合要求，完成提交前核对");
           if (s.dry) return stop(quote.text + "。未提交。核对网页后可勾选正式下单。","预演通过");
@@ -497,15 +577,18 @@ function createMarket({ui, all, label, enabled, dialogs, alerts, buttons, send, 
           if (fresh.over || fresh.text!==quote.text || fresh.button!==quote.button) fail("报价或按钮变化，未点击。请核对并解除下单锁。");
           log("已锁定新机，只尝试一次创建");
           fresh.button.click();
-          return stop(quote.text + "。已点击一次，请核对平台回执、计费" + (s.src?"及数据盘复制进度":"") + "。","待核对");
+          return stop(quote.text + "。已点击一次，请核对平台回执、计费" + (s.src && s.copyData!==false?"及数据盘复制进度":"") + "。","待核对");
         }
       }
       if (!await newHostAllowed()) return;
       guard(task);
       retry();
-      ui.detail.textContent = "当前页无符合规格、余量和限价的主机，等待刷新。";
+      ui.detail.textContent = skipped ? "因扩容设置或日价跳过 "+skipped+" 台，等待刷新。" :
+        "当前页无符合规格、余量和限价的主机，等待刷新。";
     } catch (error) {
       if (task!==getJob()) return;
+      if (error instanceof DiskMismatch && task.orderPending)
+        return stop("锁定后扩容配置或报价变化，未点击。请核对并解除下单锁。");
       if (error.temporary && !task.powerPending && !task.orderPending) return recover(error.message);
       stop((error.known ? error.message : "页面读取失败，请检查扩展状态。") + " 请核对控制台。");
     }
